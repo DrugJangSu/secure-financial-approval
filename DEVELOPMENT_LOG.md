@@ -44,3 +44,36 @@
   - 비밀번호·토큰을 다루는 평범한 코드(M4)가 오탐으로 막힐 수 있다. 그때 실제로 확인하고 규칙을 조정한다.
   - `.gitignore`가 `log/`, `logs/`, `credentials/`, `secrets/` 폴더를 제외하므로 자바 패키지에 이 이름을 쓰지 않는다.
 - 다음에 할 일: M0-3 — 프로필 설정 파일을 어디에 둘지 정한 뒤, `application.yaml`에 DB 접속 설정을 적는다.
+
+## 2026-12-10 · M0-3 (1) DB 접속 설정
+- 한 일:
+  - 시작 전에 두 가지를 정했다.
+    - 프로필 설정 위치: `application.yaml` 하나에 두고 `---`로 문서를 나눈다. 대안은 훅과 `.gitignore` 규칙을 풀고 `application-local.yaml`로 분리하는 것이었다. 두 안의 안전성은 같고(어느 쪽이든 파일에는 `${이름}` 참조만 적는다), 설정이 열 줄 남짓인 지금은 차단 테스트까지 마친 훅을 건드리지 않는 쪽을 골랐다. 파일이 길어지면 그때 나눈다.
+    - `.env` 값을 Spring에 넘기는 방법: Spring이 `.env`를 직접 읽게 한다(`spring.config.import`). 대안은 IntelliJ 실행 설정에 환경변수를 넣는 것이었다. 그 방법은 IntelliJ에서 실행할 때만 적용되고 저장소에 남지 않아, 터미널 실행과 테스트에 같은 설정을 또 해야 한다.
+  - 사전 점검 두 가지를 했다: `.env`에 Compose와 Spring이 다르게 읽을 문자(따옴표, `$`, `\`, `#`, 불필요한 공백, `export`)가 있는지, 맥에서 3308 포트가 열려 있는지.
+  - `application.yaml`을 작성했다. 첫 문서(공통)에 `.env` 가져오기, 기본 프로필 `local`, 계정과 비밀번호 참조를 적고, `local` 문서에 접속 주소 `jdbc:mysql://127.0.0.1:3308/${DB_NAME}`을 적었다.
+- 확인한 것:
+  - `.env` 형식 점검 명령(`grep`)에서 아무것도 출력되지 않았다.
+  - `nc -zv 127.0.0.1 3308` 결과가 succeeded.
+  - IntelliJ에서 서버를 실행한 로그:
+    - `No active profile set, falling back to 1 default profile: "local"`
+    - `HikariPool-1 - Start completed.`
+    - Database info에 JDBC URL `jdbc:mysql://127.0.0.1:3308/sfas`, Database version 8.4.11
+    - `Tomcat started on port 8080`, `Started SecureFinancialApprovalApplication in 1.323 seconds`
+  - 위 로그로 M0-2에서 미확인으로 남긴 "맥에서 3308로 앱 전용 계정 접속"이 확인됐다.
+  - 터미널에서 `./gradlew test`가 BUILD SUCCESSFUL(기본 테스트 `contextLoads` 통과). IntelliJ 밖에서도 `.env`가 읽힌다.
+- 배운 것:
+  - M0-1의 "Failed to configure a DataSource"는 접속 주소(url)가 없어서 난 오류였다. JPA는 서버가 켜질 때 DB에 연결하려 하고, 그러려면 주소, 계정, 비밀번호 세 가지가 필요하다.
+  - YAML은 들여쓰기 깊이가 곧 소속이다. `datasource`가 한 단계 깊으면 설정 이름이 `spring.config.datasource.url`이 되어 Spring이 찾지 못한다.
+  - 빈 줄은 문서를 나누지 못한다. `---`가 있어야 두 문서가 되고, 없으면 `spring:`이 한 문서에 두 번 나온 것으로 읽힌다.
+  - 접속 주소는 `jdbc:mysql://호스트:포트/DB이름`이고 포트는 하나만 적는다. `3308:3306`처럼 두 개를 적는 것은 Compose의 표기다. Spring은 맥에서 실행되므로 맥 쪽 번호(3308)만 쓴다.
+  - `${이름}` 표기는 Compose와 같지만 읽는 주체가 Spring이다. Spring은 `.env`를 기본으로 읽지 않으므로 가져오기 한 줄(`optional:file:.env[.properties]`)이 필요하다.
+  - 프로필을 지정하지 않으면 `spring.profiles.default`에 적은 프로필이 쓰인다. 이 설정은 프로필 조건이 달린 문서에는 둘 수 없어 첫 문서에 적었다.
+- 문제가 있었다면: 실행 중 발생한 오류는 없었다. 작성 단계에서 `---`를 빠뜨리고, 아래쪽 `datasource`를 한 단계 깊게 적고, 주소 끝을 `3308:3306`으로 적었는데, 실행 전 리뷰에서 고쳤다.
+- 알아 둘 것:
+  - `.env`를 Compose와 Spring이 함께 읽는다. 값에 따옴표, `$`, `\`를 넣으면 두 쪽이 다르게 읽어 로그인이 실패한다. 값을 바꿀 때는 형식 점검 명령을 다시 돌린다.
+  - `.env` 경로는 실행 위치 기준이다. 프로젝트 루트가 아닌 곳에서 실행하면 찾지 못한다.
+  - 앱이 쓰지 않는 root 계정 값까지 Spring이 읽어 들인다. 로컬 전용이라 그대로 두고 한계로 적는다.
+  - 테스트가 지금은 개발용 DB(`sfas`)에 붙는다. M0-4에서 test 프로필과 테스트용 DB로 분리한다.
+  - 시작 로그에 `spring.jpa.open-in-view` 경고(WARN)가 한 줄 나온다. 오류가 아니며 지금은 그대로 둔다. 컨트롤러에서 JPA를 쓰기 시작할 때(M2) 값을 정한다.
+- 다음에 할 일: M0-3 이어서 — `/health` 컨트롤러 클래스를 만든다.

@@ -1,3 +1,18 @@
 spring:
   application:
     name: secure-financial-approval
+  config:
+    import: optional:file:.env[.properties]
+  profiles:
+    default: local
+  datasource:
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3308/${DB_NAME}
