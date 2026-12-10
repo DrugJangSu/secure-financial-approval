@@ -77,3 +77,29 @@
   - 테스트가 지금은 개발용 DB(`sfas`)에 붙는다. M0-4에서 test 프로필과 테스트용 DB로 분리한다.
   - 시작 로그에 `spring.jpa.open-in-view` 경고(WARN)가 한 줄 나온다. 오류가 아니며 지금은 그대로 둔다. 컨트롤러에서 JPA를 쓰기 시작할 때(M2) 값을 정한다.
 - 다음에 할 일: M0-3 이어서 — `/health` 컨트롤러 클래스를 만든다.
+
+## 2026-12-10 · M0-3 (2) /health 컨트롤러와 테스트
+- 한 일:
+  - `health` 패키지에 `HealthController`를 만들었다. `GET /health`에 `{"status":"UP"}`으로 응답한다.
+  - 같은 패키지(`src/test` 쪽)에 `HealthControllerTest`를 만들었다. `@WebMvcTest(HealthController.class)`와 MockMvc로 "200이 오고 본문의 `status`가 `UP`"인지 확인한다.
+- 확인한 것:
+  - 서버를 다시 켠 뒤 `curl -i http://localhost:8080/health` 결과가 `HTTP/1.1 200`, 본문 `{"status":"UP"}`.
+  - `./gradlew test`가 BUILD SUCCESSFUL.
+  - `build/test-results/test`에 결과 파일이 두 개(`SecureFinancialApprovalApplicationTests`, `HealthControllerTest`) 있어, 새 테스트가 실제로 실행된 것을 확인했다. 성공했을 때는 터미널에 테스트 건수가 나오지 않아 따로 확인했다.
+  - 기대값을 일부러 틀리게 바꿔 테스트가 실패하는지 보는 확인은 하지 않았다.
+- 배운 것:
+  - 컨트롤러는 요청이 들어오는 입구다. `@RestController`는 "반환값을 그대로 응답 본문으로 보낸다", `@GetMapping("/health")`는 "이 주소의 GET 요청을 이 메서드가 맡는다"는 표시다. 기본 패키지 아래에 두면 Spring이 찾아서 객체로 만들어 둔다.
+  - `Map`을 반환하면 JSON으로 바뀌어 나간다.
+  - 코드를 고치거나 새로 만들면 서버를 다시 켜야 반영된다. 실행 중인 서버는 켜질 때 읽은 것을 그대로 들고 있다.
+  - `curl`은 터미널에서 HTTP 요청을 보내는 프로그램이고, `-i`는 응답의 상태 줄과 헤더까지 보여 달라는 옵션이다.
+  - MockMvc는 서버를 띄우지 않고 가짜 HTTP 요청을 보내는 도구다. `@WebMvcTest`는 지정한 컨트롤러와 웹 관련 부품만 준비하고 DB에는 연결하지 않는다. 서버 전체를 띄우는 `@SpringBootTest`(`contextLoads`)와 다르다.
+  - Spring Boot 4에서는 `WebMvcTest`의 import 경로가 `org.springframework.boot.webmvc.test.autoconfigure`다. 예전 자료의 경로와 다르다.
+  - 테스트의 성공과 실패는 반환값이 아니라 예외로 전달된다. `andExpect`는 기대와 다르면 예외를 던지고, JUnit이 그것을 받아 실패로 기록한다. 그래서 테스트 메서드는 `void`다.
+  - `throws Exception`은 예외를 던지는 동작이 아니라 "이 메서드에서 예외가 밖으로 나갈 수 있다"는 표시다. 실제로 던지는 것은 메서드 안의 `throw`다.
+- 문제가 있었다면:
+  - 컨트롤러를 만든 뒤 `curl`이 404를 돌려줬다 → 컨트롤러를 만들기 전에 켠 서버가 계속 실행 중이었다 → 서버를 정지하고 다시 실행했다 → `curl`로 200과 `{"status":"UP"}`을 확인했다.
+  - `git status`, `git diff`, `git add`, `git commit`, `git push`를 한 번에 붙여 넣었더니 커밋이 되지 않았다 → `git diff`가 넘겨 보기 화면을 띄워 멈췄고, 뒤따르던 명령은 실행되지 않았다 → `q`로 빠져나온 뒤 `git add`부터 다시 실행했다 → 커밋과 push 출력으로 확인했다. 이후 명령 묶음에는 `git diff`를 넣지 않고, 필요하면 `git --no-pager diff`를 쓴다.
+  - 작성 단계에서 컨트롤러의 키를 `statis`로, 테스트의 JSON 경로를 `$.message`로 잘못 적었는데 리뷰에서 고쳤다.
+- 알아 둘 것:
+  - 이전 터미널 출력이 터미널에 통째로 붙여 넣어져 zsh가 한 줄씩 실행하려 한 일이 있었다. 실제로 실행된 `git add`, `git commit`, `git push`는 변경이 없어 아무것도 바꾸지 않았다.
+- 다음에 할 일: M0-4 — 테스트용 DB를 따로 만들고 `application.yaml`에 test 프로필 문서를 추가한다.
