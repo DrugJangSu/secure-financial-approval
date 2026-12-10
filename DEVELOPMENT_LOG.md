@@ -103,3 +103,43 @@
 - 알아 둘 것:
   - 이전 터미널 출력이 터미널에 통째로 붙여 넣어져 zsh가 한 줄씩 실행하려 한 일이 있었다. 실제로 실행된 `git add`, `git commit`, `git push`는 변경이 없어 아무것도 바꾸지 않았다.
 - 다음에 할 일: M0-4 — 테스트용 DB를 따로 만들고 `application.yaml`에 test 프로필 문서를 추가한다.
+
+
+## 2026-12-10 · M0-4 테스트용 DB, test 프로필, 실행 문서
+- 한 일:
+  - 테스트용 DB를 만드는 방법을 정했다. 고른 것은 "테스트용 MySQL 컨테이너를 하나 더 둔다"이다. 대안은 같은 컨테이너에 초기화 스크립트로 DB를 하나 더 만드는 것, root로 접속해 수동으로 만드는 것이었다. 고른 방식은 M0-2에서 쓴 블록을 한 번 더 쓰면 되고, 스크립트나 수동 절차 없이 `docker compose up -d`만으로 재현되며, 서버 자체가 달라 테스트가 개발 데이터에 닿기 어렵다. 대신 컨테이너가 하나 더 떠서 메모리를 더 쓴다.
+  - `docker-compose.yml`에 `mysql-test` 서비스를 추가했다. 기존 블록과 다른 곳은 서비스 이름, 맥 쪽 포트(3309), DB 이름(`${DB_NAME}_test`) 세 가지다. 볼륨은 연결하지 않았다.
+  - `application.yaml`에 `test` 문서를 추가했다. 접속 주소는 `jdbc:mysql://127.0.0.1:3309/${DB_NAME}_test`.
+  - `build.gradle`의 테스트 설정에 `systemProperty 'spring.profiles.active', 'test'`를 추가했다. 대안은 테스트 클래스마다 `@ActiveProfiles`를 붙이는 것이었는데, 붙이는 것을 잊은 테스트가 조용히 개발용 DB에 붙을 수 있어 고르지 않았다.
+  - `.env.example`을 만들었다. 키 이름은 `.env`와 같고 비밀번호 자리에는 `YOUR_`로 시작하는 견본 값만 적었다.
+  - `README.md` 초안을 만들었다(실행 방법, 테스트, 포트, 설정 구조, 비밀 값 관리, 한계).
+- 확인한 것:
+  - 추가 전에 `nc -zv 127.0.0.1 3309`가 Connection refused(포트가 비어 있음).
+  - `docker compose up -d` 뒤 `docker compose ps`에 두 컨테이너가 보인다(`3308->3306`, `3309->3306`). 기존 컨테이너는 Running으로 그대로였다.
+  - 테스트용 컨테이너가 받은 계정 값으로 접속해 `SHOW DATABASES`에 `sfas_test`가 있는 것.
+  - `./gradlew test`가 BUILD SUCCESSFUL. 결과 파일에서 두 테스트 모두 `profile is active: "test"`, `SecureFinancialApprovalApplicationTests`의 접속 주소가 `jdbc:mysql://127.0.0.1:3309/sfas_test`.
+  - `HealthControllerTest`의 결과 파일에는 접속 주소가 없다. `@WebMvcTest`는 DB에 연결하지 않는다는 것이 결과로 확인됐다.
+  - `git check-ignore -v`에서 `.env`는 제외 규칙에, `.env.example`은 예외 규칙(`!.env.example`)에 걸린다.
+  - 터미널에서 `./gradlew bootRun`으로 서버가 실행된다. 로그에 기본 프로필 `local`, 접속 주소 `jdbc:mysql://127.0.0.1:3308/sfas`, `Started ... in 1.277 seconds`. 다른 탭에서 `curl -i http://localhost:8080/health`가 200과 `{"status":"UP"}`.
+- 확인하지 않은 것:
+  - `.env.example`을 복사해 `.env`를 새로 만드는 것부터 시작하는 전체 절차. 새 폴더에서 처음부터 따라 해 보는 검증은 M8에서 한다.
+  - IntelliJ의 실행 버튼으로 테스트를 돌릴 때도 `test` 프로필이 적용되는지. 적용되지 않으면 그 테스트는 개발용 DB에 붙는다. M1에서 IntelliJ로 테스트를 처음 돌릴 때 확인한다.
+- 배운 것:
+  - Compose 파일의 `services:` 아래에는 서비스를 여러 개 적을 수 있고, `docker compose up -d`는 파일과 실제 상태를 비교해 없는 것만 새로 만든다.
+  - 겹치면 안 되는 것은 맥 쪽 포트다. 컨테이너 안쪽 포트는 컨테이너마다 분리돼 있어 모두 3306이어도 된다.
+  - 컨테이너의 DB 이름과 계정은 컨테이너가 처음 만들어질 때 한 번만 적용된다. 띄운 뒤에 바꾸려면 다시 만들어야 한다.
+  - 테스트용 DB의 이름까지 다르게 두면, 포트를 잘못 적었을 때 "그 DB가 없다"는 오류로 드러난다.
+  - `systemProperty`는 테스트를 실행하는 프로그램에 값을 넘긴다. `spring.profiles.active`가 지정되면 기본 프로필(`local`)은 쓰이지 않는다.
+  - Gradle은 지난 실행과 달라진 것이 없으면 테스트를 다시 돌리지 않고 `up-to-date`로 표시한다.
+  - `git check-ignore -v`는 예외 규칙(`!`로 시작)이 적용된 경우도 출력한다. 맨 앞의 `!`는 "제외하지 않는다"는 뜻이다.
+  - `.env`는 환경변수 목록을 파일로 적어 둔 것이다. IntelliJ 실행 설정에 넣던 것과 원칙은 같고 두는 자리가 다르다. `.env.example`은 저장소를 받은 사람에게 필요한 키를 알려 주는 견본이다.
+  - `./gradlew bootRun`은 서버가 켜져 있는 동안 `80% EXECUTING`에 머문다. 정상이다.
+- 문제가 있었다면:
+  - `docker compose exec mysql-test ...`가 "is not running"으로 실패했다 → 파일에 블록을 추가하기 전이었고 `docker compose up -d`도 하지 않았다 → 블록을 추가하고 `up -d`를 실행했다 → `docker compose ps`에서 두 컨테이너를 확인했다.
+  - 테스트용 컨테이너에 손으로 로그인하니 Access denied가 두 번 나왔다 → 로그에서 준비 완료(`port: 3306`)를 확인한 뒤에도 거부됐으므로 타이밍 문제가 아니었다 → 컨테이너가 받은 계정 값을 그대로 쓰는 명령으로 접속하니 성공했다 → 컨테이너는 정상이고 손으로 입력한 값이 달랐던 것으로 판단했다. 무엇이 달랐는지(입력기 상태, 다른 값 입력 등)는 확인하지 않았다.
+  - 작성 단계에서 새 블록을 `volumes:` 아래에 두고, 들여쓰기를 한 단계 깊게 하고, DB 이름의 `_test`를 빠뜨렸는데 실행 전 리뷰에서 고쳤다. `build.gradle`에는 테스트 블록이 두 개가 됐다가 하나로 정리했다.
+- 알아 둘 것:
+  - 테스트용 컨테이너는 볼륨이 없어, 컨테이너를 지우면 데이터도 사라진다. 테스트 데이터는 보관하지 않으므로 의도한 것이다.
+  - 테스트용 DB의 위치는 `docker-compose.yml`의 블록 하나와 `application.yaml`의 `test` 문서 한 곳에만 적혀 있다. 나중에 방식을 바꿔도(예: M9 후보인 "테스트할 때 DB를 자동으로 띄우기") 이 두 곳만 고치면 된다.
+- M0 완료 기준 점검: `docker compose up -d` 후 서버 실행과 `/health` 200 확인, `./gradlew test` 통과, DB 비밀번호는 저장소에 없음(`.env`는 제외, 올라간 파일에는 참조와 견본 값만).
+- 다음에 할 일: M1-1 — 사용자와 역할(`users`, `user_roles`) 엔티티를 만든다.
