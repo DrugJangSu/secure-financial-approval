@@ -24,3 +24,23 @@
   - 볼륨은 컨테이너 밖의 보관함이다. `/var/lib/mysql`에 연결해 두어야 컨테이너를 지워도 데이터가 남는다.
 - 문제가 있었다면: 실행 중 발생한 오류는 없었다. 작성 단계에서 `image`를 `MySQL 8.4`로, `ports`를 `3306:3306`으로 적고 볼륨 줄의 `:/var/lib/mysql`을 빠뜨렸는데, 실행 전 리뷰에서 고쳤다.
 - 다음에 할 일: M0-3 — `application.yaml`에 DB 접속 설정을 적고, `.env` 값을 Spring에 넘기는 방법을 정한다.
+
+## 2026-12-10 · 시크릿 점검 훅 추가 (M0-2 이후)
+- 한 일:
+  - 비밀번호 같은 값이 실수로 커밋되지 않도록, AI 도구(ChatGPT)가 작성한 시크릿 점검 훅과 설정을 저장소에 추가했다.
+  - 추가된 것: `.githooks/pre-commit`·`pre-push`(커밋·push 직전에 자동 실행), `scripts/secret_guard.py`(파일 이름 검사 + Gitleaks 내용 검사), `.gitleaks.toml`(검사 규칙), `.gitignore` 제외 목록, `scripts/install-hooks.sh`, `scripts/SECRET_CHECK.md`.
+- 확인한 것:
+  - 커밋과 push 때 각각 "Secret check passed."가 출력되는 것.
+  - 가짜 비밀번호 한 줄을 넣은 임시 파일을 커밋하려 하자 `BLOCKED leak-test.txt:1 [literal-password-or-token]`이 출력되고 커밋이 실패하는 것. 확인 뒤 임시 파일을 지웠고 `git status`는 clean.
+  - push된 커밋 6개를 패턴으로 검사한 결과 비밀번호 형태의 값과 민감한 파일 경로가 발견되지 않았다.
+  - `.env`를 강제로 추가했을 때 차단되는지는 직접 확인하지 않았다.
+- 배운 것:
+  - Git 훅은 커밋이나 push 직전에 자동으로 실행되는 스크립트다. 검사가 실패하면 커밋 자체가 만들어지지 않는다.
+  - 훅은 저장소를 복제하는 것만으로는 켜지지 않는다. 다른 컴퓨터에서는 `scripts/install-hooks.sh`를 실행해야 한다.
+  - 검사 규칙은 `${이름표}` 형태의 참조는 통과시키고, 직접 적은 값은 막는다. 자동 검사가 모든 비밀을 잡지는 못하므로 `.env`를 Git에서 제외하는 것이 여전히 기본 방어다.
+- 문제가 있었다면: 오류는 없었다. 다만 이 변경이 `Update`라는 메시지로 커밋됐다. 이후 커밋은 기존 형식(`chore:`, `docs:`)을 유지한다.
+- 알아 둘 것:
+  - `application-local.yaml`처럼 프로필 이름이 붙은 설정 파일은 `.gitignore`와 훅이 모두 막는다. M0-3에서 프로필 설정을 어디에 둘지 먼저 정한다.
+  - 비밀번호·토큰을 다루는 평범한 코드(M4)가 오탐으로 막힐 수 있다. 그때 실제로 확인하고 규칙을 조정한다.
+  - `.gitignore`가 `log/`, `logs/`, `credentials/`, `secrets/` 폴더를 제외하므로 자바 패키지에 이 이름을 쓰지 않는다.
+- 다음에 할 일: M0-3 — 프로필 설정 파일을 어디에 둘지 정한 뒤, `application.yaml`에 DB 접속 설정을 적는다.
