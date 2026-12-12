@@ -178,3 +178,37 @@
   - 작업 전에 Docker Desktop이 켜져 있는지 본다. 작업을 마치면 `docker compose stop`으로 끌 수 있고, 개발용 DB의 데이터는 남는다.
   - 터미널 출력을 복사하기 전에 `⌘ + K`로 화면을 비우면 필요한 부분만 남는다.
 - 다음에 할 일: M1-1 구간 ② — `Role` enum을 만들고 `User`에 `user_roles` 매핑을 추가한다.
+
+## 2026-12-12 · M1-1 구간 ② Role enum과 user_roles 매핑
+- 한 일:
+  - `Role` enum을 만들었다. 값은 `REQUESTER`, `APPROVER`, `AUDITOR`. Java나 Spring에 있던 것이 아니라 PLAN 3.1의 역할을 옮겨 직접 정한 이름이다.
+  - `User`에 `Set<Role> roles` 필드를 추가하고 별도 테이블 `user_roles`에 저장되게 했다(`@ElementCollection`, `@CollectionTable`). 사용자를 읽을 때 역할도 함께 읽는다(`FetchType.EAGER`).
+  - 역할을 넣는 `addRole`과, 복사본을 돌려주는 `getRoles`를 추가했다.
+  - `roles` 필드에 `@JdbcTypeCode(SqlTypes.VARCHAR)`를 붙였다(아래 문제 참고).
+- 확인한 것:
+  - `./gradlew bootRun`에서 실행된 SQL: `user_id bigint not null`, `role varchar(20) not null check ((role in ('REQUESTER','APPROVER','AUDITOR')))`, `primary key (user_id, role)`, `foreign key (user_id) references users (id)`. 타입, 복합 PK, FK가 PLAN 5.2와 일치한다.
+  - `./gradlew test`가 BUILD SUCCESSFUL.
+  - 테스트 DB에서 `SHOW TABLES` 결과가 `user_roles`, `users`.
+- 확인하지 않은 것:
+  - 역할을 가진 사용자를 실제로 저장하고 조회하는 것. 구간 ③의 테스트에서 한다.
+  - CHECK 제약이 목록에 없는 값을 실제로 거부하는지.
+  - 테스트 DB의 `role` 컬럼 정의. 테이블 목록만 봤다.
+- 배운 것:
+  - enum은 정해진 값만 가질 수 있는 타입이다. 값은 `Role.APPROVER`처럼 쓰고, 목록에 없는 값은 컴파일 단계에서 걸린다.
+  - 컬럼 하나에는 값을 하나만 넣을 수 있어, 한 사용자의 역할 여러 개는 별도 테이블에 한 줄씩 저장한다. Java에서는 `Set` 필드 하나로 표현한다. `Set`은 같은 값이 두 번 들어가지 않는다.
+  - `EnumType.STRING`은 enum을 이름 글자로 저장한다. 순번으로 저장하면 값이 중간에 추가될 때 기존 데이터의 뜻이 바뀐다.
+  - CHECK 제약은 컬럼에 넣을 수 있는 값을 DB가 제한하는 규칙이다.
+  - `./gradlew test`는 성공하면 자세한 내용을 터미널에 보여 주지 않는다. 달라진 것은 DB에 직접 물어봐야 보인다.
+- 문제가 있었다면:
+  - [트러블슈팅] 설계와 다른 컬럼 타입
+    - 문제 발견: 실행된 `create table user_roles`를 PLAN 5.2와 비교하니 `role`이 `VARCHAR(20)`이 아니라 `enum ('APPROVER','AUDITOR','REQUESTER')`였다. `length = 20`은 반영되지 않았다.
+    - 원인 분석: 코드의 오류가 아니었다. Hibernate(7.4.15)가 MySQL에서는 `EnumType.STRING` 필드를 MySQL 고유의 `enum` 타입 컬럼으로 만든다.
+    - 해결: 필드에 `@JdbcTypeCode(SqlTypes.VARCHAR)`를 붙였다. `update`는 이미 만들어진 컬럼의 타입을 바꾸지 않으므로 개발 DB의 `user_roles`를 `DROP TABLE`로 지우고 서버를 다시 실행했다.
+    - 검증: 다시 실행된 SQL에서 `role varchar(20) not null`을 확인했다.
+    - 함께 알게 된 것: Hibernate가 `check (role in (...))` 제약을 자동으로 붙인다. 그래서 역할을 추가할 때는 `Role`뿐 아니라 이 제약도 바꿔야 한다. "VARCHAR면 Java만 고치면 된다"는 처음 예상은 틀렸다. 값 추가 때 테이블을 손대야 한다는 점은 `enum` 타입과 같고, 차이는 설계와의 일치 여부와 표준 타입인지 여부다.
+- 알아 둘 것:
+  - CHECK 제약은 PLAN 5.2에 없던 것이다. 엉뚱한 역할 값을 DB가 한 번 더 막아 주므로 그대로 둔다. M8-2에서 "PLAN과 달라진 점"으로 정리한다.
+  - M9에서 역할을 추가하면 개발 DB의 `user_roles`를 지우고 다시 만들어야 한다. 테스트 DB는 매번 새로 만들어 영향이 없다.
+  - 앞으로 만들 enum 컬럼(상태, 결재 단계, 감사 로그의 행위 종류 등)에도 같은 표시가 필요하다.
+  - FK 제약의 이름(`FKhfh9...`)은 Hibernate가 자동으로 붙였다.
+- 다음에 할 일: M1-1 구간 ③ — `UserRepository`를 만들고 저장·조회 테스트를 쓴다. 시작 전에 DB 테스트 방식(`@DataJpaTest`와 `@SpringBootTest`)을 정한다.
