@@ -143,3 +143,38 @@
   - 테스트용 DB의 위치는 `docker-compose.yml`의 블록 하나와 `application.yaml`의 `test` 문서 한 곳에만 적혀 있다. 나중에 방식을 바꿔도(예: M9 후보인 "테스트할 때 DB를 자동으로 띄우기") 이 두 곳만 고치면 된다.
 - M0 완료 기준 점검: `docker compose up -d` 후 서버 실행과 `/health` 200 확인, `./gradlew test` 통과, DB 비밀번호는 저장소에 없음(`.env`는 제외, 올라간 파일에는 참조와 견본 값만).
 - 다음에 할 일: M1-1 — 사용자와 역할(`users`, `user_roles`) 엔티티를 만든다.
+
+## 2026-12-12 · M1-1 구간 ① 테이블 자동 생성 설정과 User 엔티티
+- 한 일:
+  - 테이블 자동 생성 설정(`ddl-auto`)을 프로필별로 정했다. 공통 문서에는 적지 않고, local은 `update`, test는 `create`. local의 대안은 `create`였는데, 서버를 켤 때마다 데이터가 사라져 고르지 않았다.
+  - `application.yaml`의 local, test 문서에 `jpa` 설정(`ddl-auto`, `show-sql`, `format_sql`)을 추가했다.
+  - `user` 패키지에 `User` 엔티티를 만들었다(역할 제외). 필드는 `id`, `username`, `passwordHash`, `displayName`, `createdAt`. setter는 없고, `passwordHash`의 getter는 만들지 않았다(M4에서 필요할 때 추가).
+- 확인한 것:
+  - `./gradlew bootRun`: 프로필 `local`, 접속 주소 `jdbc:mysql://127.0.0.1:3308/sfas`. 콘솔에 `create table users`가 찍혔고 컬럼 5개의 타입·길이·NOT NULL, `username`의 UNIQUE, `id`의 `auto_increment`가 PLAN 5.2와 일치했다. 서버가 `Started`까지 갔다.
+  - `./gradlew test`가 BUILD SUCCESSFUL.
+  - IntelliJ의 실행 버튼으로 `contextLoads`를 돌렸을 때 프로필 `test`, 접속 주소 `jdbc:mysql://127.0.0.1:3309/sfas_test`. `drop table if exists users` 뒤에 `create table users`가 실행됐다. M0-4에서 미뤄 둔 확인이다.
+  - `docker compose ps`에 컨테이너가 두 줄(`3308->3306`, `3309->3306`). `docker stats --no-stream`에서 메모리는 테스트용 548.4MiB, 개발용 440.7MiB.
+- 확인하지 않은 것:
+  - DB에 직접 접속해 `SHOW CREATE TABLE users`로 보는 확인. 실행된 SQL을 콘솔에서 본 것으로 대신했다.
+  - `User`를 실제로 저장하고 조회하는 것. 구간 ③의 테스트에서 한다.
+- 배운 것:
+  - `application.yaml`은 `---`로 나뉜 세 문서다. Spring은 공통 문서에 프로필이 맞는 문서 하나를 합쳐 읽는다. 서버 실행은 공통 + local, 테스트는 공통 + test.
+  - `update`는 없는 테이블과 컬럼을 추가만 하고, `create`는 지우고 새로 만든다.
+  - 엔티티는 테이블 한 행에 대응하는 클래스다. `@Column`의 `nullable`, `unique`, `length`가 각각 NOT NULL, UNIQUE, VARCHAR 길이가 된다. 필드 `passwordHash`는 컬럼 `password_hash`가 된다.
+  - getter의 반환 타입은 필드의 타입과 같아야 한다. 필드는 괄호 없이 이름만 쓰고, 괄호를 붙이면 메서드 호출이 된다.
+  - 긴 오류 로그는 맨 아래의 `Caused by`부터 본다. `WARNING`은 실패가 아니고, 실패는 `BUILD FAILED`로 나온다.
+  - 테스트를 돌리는 방법은 터미널과 IntelliJ 실행 버튼 두 가지다. IntelliJ는 테스트를 Gradle에게 맡겨 실행하므로(출력의 `:test --tests ...`) `build.gradle`의 test 프로필 설정이 적용된다. 프로필 줄과 접속 주소 줄이 그 증거다.
+  - 서버와 테스트는 맥에서 실행되고, 도커 안에서 도는 것은 MySQL뿐이다. `secure-financial-approval`은 컨테이너가 아니라 묶음 이름이고, 그 안에 컨테이너가 두 개 있다. 둘은 `docker compose up -d` 뒤 계속 켜져 있다.
+  - `PORTS`의 `3308->3306`은 맥의 3308번이 컨테이너 안의 3306번으로 이어진다는 뜻이다.
+- 문제가 있었다면:
+  - `docker compose up -d`와 `./gradlew bootRun`이 실패했다 → Docker Desktop이 꺼져 있어 MySQL 컨테이너가 없었고, 서버는 `Connection refused`로 멈췄다 → Docker Desktop을 켜고 다시 실행했다 → 두 컨테이너가 Running이고 서버가 `Started`까지 갔다.
+  - `docker compose ps`가 `zsh: parse error`로 실패했다 → 복사해 둔 터미널 출력이 터미널에 붙여 넣어져 명령과 한 덩어리가 됐다 → 명령만 다시 입력했다 → 컨테이너 두 줄이 출력됐고, `git status`에서 바뀐 파일이 없는 것도 확인했다.
+  - 작성 단계에서 `getCreatedAt()`의 반환 타입을 `String`으로, `return` 뒤를 `createdAt()`으로 적었고, `getDisplayName`을 `getDisplayname`으로 적었는데 실행 전 리뷰에서 고쳤다.
+- 알아 둘 것:
+  - `update`는 컬럼을 지우거나 길이·제약을 바꾸지 않는다. 엔티티를 고쳤는데 개발 DB가 예전 그대로면 `docker compose down -v`로 비우고 다시 띄운다.
+  - UNIQUE 제약의 이름(`UKr43af...`)은 Hibernate가 자동으로 붙였다. 이름을 직접 붙일지는 M1-3에서 정한다.
+  - 서버 실행 때 `spring.jpa.open-in-view` 경고가 나온다. M2에서 다룬다.
+  - IntelliJ 설정에서 테스트 실행 주체를 Gradle이 아닌 것으로 바꾸면 test 프로필이 적용되지 않을 수 있다.
+  - 작업 전에 Docker Desktop이 켜져 있는지 본다. 작업을 마치면 `docker compose stop`으로 끌 수 있고, 개발용 DB의 데이터는 남는다.
+  - 터미널 출력을 복사하기 전에 `⌘ + K`로 화면을 비우면 필요한 부분만 남는다.
+- 다음에 할 일: M1-1 구간 ② — `Role` enum을 만들고 `User`에 `user_roles` 매핑을 추가한다.
