@@ -212,3 +212,51 @@
   - 앞으로 만들 enum 컬럼(상태, 결재 단계, 감사 로그의 행위 종류 등)에도 같은 표시가 필요하다.
   - FK 제약의 이름(`FKhfh9...`)은 Hibernate가 자동으로 붙였다.
 - 다음에 할 일: M1-1 구간 ③ — `UserRepository`를 만들고 저장·조회 테스트를 쓴다. 시작 전에 DB 테스트 방식(`@DataJpaTest`와 `@SpringBootTest`)을 정한다.
+
+## 2026-12-13 · M1-1 구간 ③ UserRepository와 저장·조회 테스트
+- 한 일:
+  - `UserRepository` 인터페이스를 만들었다. `JpaRepository<User, Long>`을 상속하고, 직접 선언한 메서드는 `Optional<User> findByUsername(String username)` 하나다.
+  - DB 테스트 방식을 정했다. 저장소 테스트는 `@DataJpaTest`와 실제 MySQL(테스트용, 3309)로 한다. 시나리오 8·10은 M6-3과 M7에서 `@Transactional` 없는 `@SpringBootTest`로 하기로 했고, 아직 하지 않았다.
+  - `application.yaml`의 test 문서에 `spring.test.database.replace: none`을 추가했다.
+  - `UserRepositoryTest`를 만들고 테스트 두 개를 썼다. `save_assignsId`는 저장 뒤 id가 생기는지, `findByUsername_returnsUserWithRoles`는 역할 두 개(REQUESTER, APPROVER)를 가진 사용자를 저장한 뒤 로그인 ID로 다시 찾았을 때 역할이 그대로인지 본다. 두 번째 테스트는 저장과 조회 사이에 `TestEntityManager`로 flush와 clear를 한다.
+- 확인한 것:
+  - `UserRepository`를 추가한 뒤 `./gradlew test`가 BUILD SUCCESSFUL. `contextLoads`가 저장소까지 만들기 때문에, `findByUsername`이 `username` 필드로 해석됐다는 뜻이다.
+  - 설정 없이 `@DataJpaTest`를 실행하면 실패한다. 로그에 `Replacing 'dataSource' DataSource bean with embedded version`이 찍히고, 마지막 `Caused by`는 `Failed to replace DataSource with an embedded database for tests`였다. 조건 리포트에는 `spring.test.database.replace=NON_TEST`가 기본값으로 잡혀 있었다.
+  - `replace: none`을 넣은 뒤에는 `Replacing` 줄이 사라지고 `Database JDBC URL [jdbc:mysql://127.0.0.1:3309/sfas_test]`, `Database version: 8.4.11`, `insert into users`가 찍혔다. 테스트는 통과했다.
+  - flush·clear를 넣기 전 두 번째 테스트에서 실행된 SQL은 `insert into users`와 `select ... from users where username=?` 두 개뿐이었다.
+  - flush·clear를 넣은 뒤에는 `insert into users` 1번, `insert into user_roles` 2번, `select ... from users where username=?` 1번, `select ... from user_roles where user_id=?` 1번이 실행됐고 테스트는 통과했다.
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL.
+  - 커밋할 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 같은 로그인 ID를 두 번 저장하면 유일 제약으로 거부되는지. PLAN 8.3의 테스트 목록에 있다.
+  - 없는 로그인 ID로 찾으면 빈 `Optional`이 돌아오는지.
+  - CHECK 제약이 목록에 없는 역할 값을 실제로 거부하는지(구간 ②에서 넘어온 항목).
+  - 프로젝트에 내장 DB 라이브러리가 있을 때 오류 없이 그쪽으로 바뀌는 동작. 이 프로젝트에는 내장 DB가 없어 실패하는 쪽만 봤다.
+- 배운 것:
+  - `< >` 안에는 값이 아니라 타입 이름을 적는다. `Set<Role>`은 `Role`을 담는 Set이고, `JpaRepository<User, Long>`은 `User`를 다루며 그 id가 `Long`인 저장소다. 라이브러리 소스의 `T`, `ID`는 이 자리에 채운 타입으로 바꿔 읽는다.
+  - `extends`는 저쪽에 선언된 메서드를 물려받는다는 뜻이다. `save`는 직접 만든 적이 없고 `JpaRepository`와 그 위의 인터페이스에서 물려받았다. 구현 코드는 Spring Data가 실행할 때 만든다.
+  - `findBy` 뒤에 필드 이름을 붙이면 그 필드로 찾는 쿼리가 된다. 이름은 컬럼이 아니라 Java 필드 기준이다. 오타는 컴파일에서 걸리지 않고 실행할 때 걸린다.
+  - `Optional<User>`는 찾으면 `User`가 들어 있고 못 찾으면 비어 있는 상자다.
+  - `import`는 클래스 이름을, `import static`은 클래스 안의 static 메서드 하나를 가져온다. 그래서 `Assertions.assertThat(...)`을 `assertThat(...)`으로 쓴다. `HealthControllerTest`의 `get`, `status`도 같은 방식이었다.
+  - `@DataJpaTest`는 엔티티와 저장소만 띄우고, 테스트 하나를 트랜잭션으로 감싸 끝나면 롤백한다. 기본 동작은 DB 연결을 내장 DB로 바꾸는 것이다.
+  - JPA는 DB와 코드 사이에 메모리 작업 공간(영속성 컨텍스트)을 둔다. SQL은 모아 두었다가 보내고, 이미 들고 있는 id를 다시 조회하면 들고 있던 객체를 그대로 돌려준다. flush는 모아 둔 SQL을 지금 보내는 것이고, clear는 작업 공간을 비우는 것이다.
+  - `users`의 INSERT만 flush 없이 바로 나간 것은 id를 DB가 매기기(`auto_increment`) 때문이다.
+  - 긴 오류 로그는 같은 메시지가 겹겹이 반복된 것이고, 마지막 `Caused by`가 원인이다. 이번에는 그 메시지에 해결 방법(`replace` 값 조정)까지 적혀 있었다.
+  - `docker compose up -d`는 `docker-compose.yml`에 적힌 컨테이너를 백그라운드로 켠다. `-d`가 없으면 터미널을 붙잡는다.
+- 문제가 있었다면:
+  - [트러블슈팅] 통과했지만 DB를 거치지 않은 테스트
+    - 문제 발견: 역할 두 개를 넣고 저장한 뒤 `findByUsername`으로 다시 찾는 테스트가 통과했다. 그런데 실행된 SQL을 보니 `user_roles`에 대한 INSERT도 SELECT도 없었다.
+    - 원인 분석: `save`한 객체가 메모리 작업 공간에 남아 있었다. 조회는 `users`만 읽었고, JPA는 같은 id의 객체를 이미 들고 있어 그 객체를 그대로 돌려줬다. `getRoles()`가 돌려준 것은 DB의 값이 아니라 테스트가 방금 넣은 값이었다. `user_roles`의 INSERT는 대기하다가 테스트가 끝날 때 롤백으로 사라졌다. 매핑이 틀렸어도 통과했을 테스트였다.
+    - 해결: 저장과 조회 사이에 `em.flush()`와 `em.clear()`를 넣었다.
+    - 검증: 다시 실행한 SQL에서 `insert into user_roles` 2번과 `select ... from user_roles where user_id=?` 1번을 확인했고, 테스트가 통과했다.
+    - 함께 알게 된 것: 테스트가 통과했다는 사실만으로는 DB를 거쳤는지 알 수 없다. 실행된 SQL을 봐야 한다. PLAN 1.5에 적어 둔 테스트 트랜잭션의 함정과 같은 종류의 문제다.
+  - `@DataJpaTest`를 처음 실행했을 때 `Failed to replace DataSource with an embedded database for tests`로 실패했다 → `@DataJpaTest`가 MySQL 연결을 내장 DB로 바꾸려 했는데 프로젝트에 내장 DB가 없었다 → test 문서에 `spring.test.database.replace: none`을 추가했다 → 접속 주소가 3309의 `sfas_test`로 찍히고 테스트가 통과했다.
+  - 작성 단계에서 예시 코드의 가상 클래스 `Book`을 그대로 옮겨 적어 IntelliJ가 `java.awt.print.Book`을 자동으로 import했고, `findByUsername`을 `findByIsername`으로, `replace: none`을 `replace: any, none etc`로 적었고, `save` 호출을 두 줄 넣었다. 모두 리뷰에서 고쳤다.
+- 알아 둘 것:
+  - `replace: none`은 test 문서에 있어 앞으로 만들 `@DataJpaTest` 전부에 적용된다. 테스트 클래스마다 따로 붙일 필요가 없다.
+  - 저장한 뒤 다시 읽어 확인하는 저장소 테스트에는 flush와 clear를 넣는다. M1-2~M1-4의 테스트도 같다.
+  - Spring Boot 4에서 `@DataJpaTest`는 `org.springframework.boot.data.jpa.test.autoconfigure`, `TestEntityManager`는 `org.springframework.boot.jpa.test.autoconfigure` 패키지에 있다. 인터넷 글의 `...test.autoconfigure.orm.jpa` 경로는 예전 것이다.
+  - 전체 테스트를 돌리면 DB 연결 묶음이 두 개(`HikariPool-1`, `HikariPool-2`) 만들어진다. 전체를 띄우는 테스트와 JPA 부분만 띄우는 테스트의 구성이 달라서다.
+  - `JpaRepository`는 `delete...` 메서드도 물려준다. 삭제하지 않는다는 규칙(R10)은 지금은 삭제 API를 만들지 않는 것으로 지킨다. 감사 로그 저장소는 M1-4에서 저장과 조회만 두는 방식으로 만든다.
+  - 테스트의 `"not-a-real-hash"`는 NOT NULL을 채우는 가짜 값이다. 실제 해시는 M4에서 다룬다.
+- 다음에 할 일: M1-1 구간 ④ — 같은 로그인 ID를 두 번 저장하면 실패하는 테스트를 `UserRepositoryTest`에 추가한다. 통과하면 M1-1의 완료 여부를 정한다.
