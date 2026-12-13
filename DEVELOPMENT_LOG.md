@@ -285,3 +285,22 @@
   - M4의 회원가입에서 "이미 있는 로그인 ID"를 거절할 때, 이 예외가 마지막 방어선이 된다. 가입 전에 미리 조회해 확인하더라도 두 요청이 동시에 들어오면 조회만으로는 막지 못한다.
   - 유일 제약의 이름은 여전히 Hibernate가 자동으로 붙인 것이다. 이름을 직접 붙일지는 M1-3에서 정한다.
 - 다음에 할 일: M1-1의 완료 여부를 정한다. 완료라면 M1-2 — 집행 요청 엔티티(상태 enum, 금액 `long`)를 만든다.
+
+## 2026-12-13 · M1-2 구간 ① 요청 상태와 집행 구분 enum
+- 한 일:
+  - `expenditure` 패키지를 만들었다. PLAN에 없던 이름이라 이번에 정했다. `request`로 하지 않은 것은 나중에 나올 HTTP 요청과 헷갈리지 않게 하기 위해서다.
+  - `RequestStatus` enum을 만들었다. 값은 PLAN 4.1의 `DRAFT`, `SUBMITTED`, `APPROVED`, `REJECTED`, `CANCELED`.
+  - `ExpenditureCategory` enum을 만들었다. 값은 PLAN 5.2의 `GOODS`, `SERVICE`, `TRAVEL`, `ETC`.
+- 확인한 것:
+  - 두 enum을 추가한 뒤 전체 `./gradlew test`가 BUILD SUCCESSFUL.
+  - 커밋할 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 두 enum이 테이블 컬럼으로 저장되는 것. 아직 어디서도 쓰지 않는다. 구간 ②와 ③에서 한다.
+- 배운 것:
+  - expenditure는 집행(예산을 쓰는 것)이라는 뜻이다. `expenditure_requests`는 집행 요청을 담는 테이블이다.
+  - 두 enum은 `Role`과 같은 모양이다. 정해진 값만 나열한다.
+- 문제가 있었다면: 없음.
+- 알아 둘 것:
+  - 엔티티에서 이 enum들을 필드로 쓸 때 `@Enumerated(EnumType.STRING)`과 `@JdbcTypeCode(SqlTypes.VARCHAR)`를 함께 붙인다. 이유는 M1-1 구간 ②의 트러블슈팅에 있다.
+  - `RequestStatus`는 값만 가진다. 어떤 상태에서 어떤 상태로 갈 수 있는지(PLAN 4.3)는 M3-1에서 엔티티에 넣는다.
+- 다음에 할 일: M1-2 구간 ② — `expenditure` 패키지에 `ExpenditureRequest` 엔티티를 만든다. 시작 전에 작성자 필드를 `User`를 가리키는 연관관계로 둘지 정한다.
