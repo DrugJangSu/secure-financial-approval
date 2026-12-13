@@ -31,6 +31,9 @@ spring:
       on-profile: test
   datasource:
     url: jdbc:mysql://127.0.0.1:3309/${DB_NAME}_test
+  test:
+    database:
+      replace: none
   jpa:
     hibernate:
       ddl-auto: create
