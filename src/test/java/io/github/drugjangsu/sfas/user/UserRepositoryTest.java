@@ -1,11 +1,13 @@
 package io.github.drugjangsu.sfas.user;
 
 import java.util.Optional;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
-import static org.assertj.core.api.Assertions.assertThat;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @DataJpaTest
 class UserRepositoryTest {
@@ -42,5 +44,17 @@ class UserRepositoryTest {
         assertThat(found).isPresent();
         assertThat(found.get().getRoles())
                 .containsExactlyInAnyOrder(Role.REQUESTER, Role.APPROVER);
+    }
+
+    @Test
+    void save_duplicateUsername_fails() {
+        // 준비: 로그인 ID가 requester1인 사용자를 먼저 저장한다
+        User first = new User("requester1", "not-a-real-hash", "요청자1");
+        userRepository.saveAndFlush(first);
+
+        // 실행과 확인: 같은 로그인 ID로 한 명 더 저장하면 예외가 나야 한다
+        User second = new User("requester1", "not-a-real-hash", "다른 사람");
+        assertThatThrownBy(() -> userRepository.saveAndFlush(second))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }
