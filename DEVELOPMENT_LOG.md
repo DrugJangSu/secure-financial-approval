@@ -260,3 +260,28 @@
   - `JpaRepository`는 `delete...` 메서드도 물려준다. 삭제하지 않는다는 규칙(R10)은 지금은 삭제 API를 만들지 않는 것으로 지킨다. 감사 로그 저장소는 M1-4에서 저장과 조회만 두는 방식으로 만든다.
   - 테스트의 `"not-a-real-hash"`는 NOT NULL을 채우는 가짜 값이다. 실제 해시는 M4에서 다룬다.
 - 다음에 할 일: M1-1 구간 ④ — 같은 로그인 ID를 두 번 저장하면 실패하는 테스트를 `UserRepositoryTest`에 추가한다. 통과하면 M1-1의 완료 여부를 정한다.
+
+## 2026-12-13 · M1-1 구간 ④ 로그인 ID 중복 테스트
+- 한 일:
+  - `UserRepositoryTest`에 `save_duplicateUsername_fails` 테스트를 추가했다. 로그인 ID가 같은 사용자 두 명을 차례로 `saveAndFlush`하고, 두 번째에서 `DataIntegrityViolationException`이 나는지 본다.
+- 확인한 것:
+  - 이 테스트만 실행했을 때 `insert into users`가 2번 나간 뒤 `ErrorCode: 1062, SQLState: 23000`, `Duplicate entry 'requester1' for key 'users.UKr43af...'`가 찍혔고, 테스트는 통과했다.
+  - 오류에 나온 키 이름은 테이블을 만들 때 실행된 `add constraint UKr43af... unique (username)`의 제약 이름과 같다.
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL.
+  - 커밋할 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 없는 로그인 ID로 찾으면 빈 `Optional`이 돌아오는지.
+  - CHECK 제약이 목록에 없는 역할 값을 실제로 거부하는지(구간 ②에서 넘어온 항목).
+  - 두 번째 사용자의 로그인 ID가 다를 때 이 테스트가 실패하는 것. 작성 중에 그렇게 적은 적은 있지만 실행하지 않고 고쳤다.
+- 배운 것:
+  - 로그인 ID 중복을 막는 주체는 Java 코드가 아니라 DB의 유일 제약이다. 코드에 중복 검사가 없어도 DB가 두 번째 INSERT를 거부한다.
+  - 예외가 나야 통과하는 테스트는 `assertThatThrownBy(() -> ...)`로 쓴다. `() -> 코드`는 코드를 지금 실행하지 않고 건네주는 표기다. 그냥 적으면 테스트가 그 자리에서 예외로 끝나 확인할 수 없다.
+  - `saveAndFlush`는 저장하고 곧바로 DB로 보낸다.
+  - DB의 제약 위반은 Spring에서 `DataIntegrityViolationException`으로 올라온다.
+  - 로그의 `WARN`이 항상 문제는 아니다. 이번의 `Duplicate entry`는 테스트가 기대한 거부였다.
+- 문제가 있었다면:
+  - 작성 단계에서 두 번째 사용자의 로그인 ID를 `requester2`로 적었는데 실행 전 리뷰에서 `requester1`로 고쳤다. 서로 다른 ID면 둘 다 저장되어 예외가 나지 않는다.
+- 알아 둘 것:
+  - M4의 회원가입에서 "이미 있는 로그인 ID"를 거절할 때, 이 예외가 마지막 방어선이 된다. 가입 전에 미리 조회해 확인하더라도 두 요청이 동시에 들어오면 조회만으로는 막지 못한다.
+  - 유일 제약의 이름은 여전히 Hibernate가 자동으로 붙인 것이다. 이름을 직접 붙일지는 M1-3에서 정한다.
+- 다음에 할 일: M1-1의 완료 여부를 정한다. 완료라면 M1-2 — 집행 요청 엔티티(상태 enum, 금액 `long`)를 만든다.
