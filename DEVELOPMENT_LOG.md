@@ -304,3 +304,42 @@
   - 엔티티에서 이 enum들을 필드로 쓸 때 `@Enumerated(EnumType.STRING)`과 `@JdbcTypeCode(SqlTypes.VARCHAR)`를 함께 붙인다. 이유는 M1-1 구간 ②의 트러블슈팅에 있다.
   - `RequestStatus`는 값만 가진다. 어떤 상태에서 어떤 상태로 갈 수 있는지(PLAN 4.3)는 M3-1에서 엔티티에 넣는다.
 - 다음에 할 일: M1-2 구간 ② — `expenditure` 패키지에 `ExpenditureRequest` 엔티티를 만든다. 시작 전에 작성자 필드를 `User`를 가리키는 연관관계로 둘지 정한다.
+
+## 2026-12-13 · M1-2 구간 ② ExpenditureRequest 엔티티
+- 한 일:
+  - `ExpenditureRequest` 엔티티를 만들었다. 테이블은 `expenditure_requests`, 필드는 `id`, `requester`, `title`, `amount`, `reason`, `category`, `status`, `submittedAt`, `createdAt`, `updatedAt`.
+  - 작성자 필드를 `User`를 가리키는 연관관계(`@ManyToOne`, 지연 로딩)로 두기로 정했다. 대안은 id 숫자만 저장하는 것이었다. PLAN 5.2가 외래 키를 요구하고, 외래 키가 있어야 없는 사용자가 작성한 요청을 DB가 막는다.
+  - `amount`에 `@Column(check = @CheckConstraint(constraint = "amount > 0"))`을 붙였다.
+  - 생성자는 작성자, 제목, 집행 구분, 금액, 사유를 받는다. 상태는 받지 않고 항상 `DRAFT`로 시작한다(R11, PLAN 4.3의 T1).
+  - getter 10개를 IntelliJ의 생성 기능으로 만들었다. setter는 만들지 않았다.
+  - `User.java`의 import 순서가 IntelliJ의 임포트 최적화로 바뀌었다. 동작은 그대로다.
+- 확인한 것:
+  - `./gradlew bootRun`에서 실행된 `create table expenditure_requests`의 컬럼이 PLAN 5.2와 일치한다: `id bigint not null auto_increment`, `requester_id bigint not null`, `title varchar(100) not null`, `category varchar(20) not null`, `amount bigint not null check ((amount > 0))`, `reason varchar(1000) not null`, `status varchar(20) not null`, `submitted_at datetime(6)`, `created_at datetime(6) not null`, `updated_at datetime(6) not null`. `version`은 M7에서 넣기로 해서 없다.
+  - 이어서 `alter table expenditure_requests add constraint FKptcu17... foreign key (requester_id) references users (id)`가 실행됐다.
+  - `category`와 `status`는 처음부터 `varchar(20)`으로 만들어졌고, 값 목록을 제한하는 CHECK가 자동으로 붙었다.
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL. 테스트 보고서에서 5 tests, 0 failures를 확인했다.
+  - `git diff`로 `User.java`의 변경이 import 두 줄의 위치 이동뿐임을 확인했다.
+  - 커밋할 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 요청을 실제로 저장하고 다시 읽는 것. 구간 ③의 테스트에서 한다.
+  - `amount`의 CHECK가 0 이하의 값을 실제로 거부하는지, 외래 키가 없는 사용자 id를 실제로 거부하는지.
+  - `createdAt`, `updatedAt`이 자동으로 채워지는지.
+  - 테스트 DB에 만들어진 테이블의 정의. 개발 DB의 SQL만 봤다.
+- 배운 것:
+  - `long`은 숫자 값 그 자체라 `null`이 될 수 없고, `Long`은 숫자를 담은 객체라 `null`이 될 수 있다. 반드시 있어야 하는 값은 `long`, 없을 수 있거나 `< >` 안에 넣어야 하는 값은 `Long`을 쓴다. `Long`끼리는 `==`가 아니라 `equals`로 비교한다.
+  - `@ManyToOne`은 요청 여러 건이 사용자 한 명을 가리킨다는 표시다. Java에서는 `User` 객체를 들고 있지만 DB에는 그 id만 `requester_id`에 저장되고 외래 키가 걸린다.
+  - `@Column`을 붙이지 않은 필드는 NULL이 허용된다. `submittedAt`은 제출 전에 비어 있어야 해서 일부러 붙이지 않았다.
+  - `@UpdateTimestamp`는 저장하거나 수정할 때마다 그 시각으로 갱신한다.
+  - JPA는 행을 읽을 때 빈 객체를 먼저 만들기 때문에 인자 없는 생성자가 필요하다. `protected`로 두면 코드에서 내용 없는 객체를 만들 수 없다.
+  - `./gradlew test`는 `src/test/java`의 테스트를 전부 찾아 실행한다. Gradle이 진행을 맡고, JUnit이 `@Test` 메서드를 실행하고, Spring이 필요한 부품을 띄우고, AssertJ가 값을 판정한다. 테스트를 쓰지 않은 코드는 컴파일만 확인된다.
+  - 테스트 보고서는 `build/reports/tests/test/index.html`에 만들어지고, 터미널에서 `open` 명령으로 연다.
+  - `git diff 파일경로`는 그 파일에서 바뀐 줄을 보여 준다.
+- 문제가 있었다면:
+  - 작성 단계에서 `LocalDateTime`을 입력하다 자동 완성으로 `org.springframework.cglib.core.Local` import가 들어갔는데 리뷰에서 지웠다.
+  - `git status`에 예상하지 않은 `User.java` 수정이 보였다 → `git diff`로 내용을 확인했다 → import 두 줄의 위치만 바뀐 것이었다 → 되돌리지 않고 함께 커밋했다.
+- 알아 둘 것:
+  - `category`와 `status`의 CHECK는 PLAN 5.2에 없던 추가분이다. M9에서 상태 `REVIEWED`를 넣으면 이 제약도 바꿔야 한다. M8-2에서 "PLAN과 달라진 점"으로 정리한다.
+  - 금액의 상한(100억 원)은 DB가 아니라 M2-4의 입력 검증에 둔다.
+  - 외래 키 제약의 이름은 Hibernate가 자동으로 붙였다.
+  - M5의 소유권 검사에서 작성자 id와 행위자 id를 비교할 때 `equals`를 쓴다.
+- 다음에 할 일: M1-2 구간 ③ — `expenditure` 패키지에 `ExpenditureRequestRepository`를 만들고, 요청을 저장한 뒤 다시 읽는 테스트를 쓴다.
