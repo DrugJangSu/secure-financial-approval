@@ -370,3 +370,30 @@
   - `mysql-test` 컨테이너는 볼륨이 없어 띄울 때마다 DB를 새로 준비한다. 띄운 직후에는 잠시 접속이 안 될 수 있다.
   - 두 테스트가 같은 로그인 ID `requester1`을 쓰지만 충돌하지 않는다. `@DataJpaTest`가 테스트마다 끝에서 롤백한다.
 - 다음에 할 일: M1-2 구간 ④ — `ExpenditureRequestRepositoryTest`에 금액 0으로 저장하면 예외가 나는 테스트를 쓴다. `UserRepositoryTest`의 `save_duplicateUsername_fails`와 같은 모양이다. 같은 구간에서 `status`를 다시 읽어 확인하는 줄도 넣는다.
+
+
+## 2026-12-19 · M1-2 구간 ④ 금액 CHECK 위반 테스트
+- 한 일:
+  - `ExpenditureRequestRepositoryTest`에 `save_zeroAmount_fails`를 추가했다. 금액이 0인 요청을 `saveAndFlush`하면 `DataIntegrityViolationException`이 나는지 확인한다.
+  - `findById_returnsSavedRequest`에 다시 읽은 요청의 상태가 `DRAFT`인지 확인하는 줄을 추가했다.
+  - 외래 키가 없는 사용자 id를 거부하는지는 테스트하지 않기로 했다. 지금의 `User`는 id를 직접 정할 수 없어, DB에 없는 사용자를 작성자로 넣으려면 새 기능을 배워야 한다. 얻는 것에 비해 드는 것이 크다고 봤다.
+- 확인한 것:
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL. 테스트 보고서에서 8 tests, 0 failures를 확인했다(`ExpenditureRequestRepositoryTest` 3, `UserRepositoryTest` 3, `HealthControllerTest` 1, `SecureFinancialApprovalApplicationTests` 1).
+  - 금액 0인 요청의 저장을 테스트 DB가 거부했고, 그 예외가 `DataIntegrityViolationException`이었다. 구간 ②에서 `create table` 문장으로만 본 `amount > 0`이 실제로 동작한다.
+  - `status`가 DB에 저장됐다가 다시 읽혀도 `DRAFT`다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 음수 금액. 0만 시험했다.
+  - 외래 키가 없는 사용자 id를 실제로 거부하는지.
+  - `reason`을 다시 읽은 값, `updatedAt`이 수정할 때 갱신되는지.
+- 배운 것:
+  - `DataIntegrityViolationException`은 DB가 정해 둔 제약(NOT NULL, UNIQUE, 외래 키, CHECK)을 어기는 데이터라서 저장이 거부됐다는 예외다. 거부하는 것은 MySQL이고, Spring이 MySQL의 오류를 이 예외로 바꿔 던진다.
+  - `isInstanceOf`로 예외의 종류까지 지정하는 것은 오타나 접속 실패로 난 예외가 통과하지 않게 하기 위해서다.
+  - Java 쪽에는 금액을 막는 코드가 아직 없다. 생성자는 0을 그대로 받는다. 지금 0원을 막는 것은 DB의 CHECK뿐이다.
+  - `saved`는 저장 직후 메모리에 있던 객체이고 `request`는 DB에서 다시 읽은 객체다. DB에 들어간 값을 확인하려면 다시 읽은 쪽에 물어야 한다.
+- 문제가 있었다면: 없음.
+- 알아 둘 것:
+  - 구간 ③에서 기록하지 못한 컨테이너 상태의 보충: 이날 22시 39분의 `docker compose ps`에서 `mysql`, `mysql-test` 모두 `Created 9 days ago`, `Up 2 hours`였다. 구간 ③의 첫 실패는 20시 24분의 성공 직전이었다. 실패 당시의 상태를 직접 본 것은 아니다.
+  - M2-4에서 입력 검증이 400으로 먼저 걸러내면, DB의 CHECK는 검증을 거치지 않은 값에 대한 마지막 방어선으로 남는다.
+  - M7-3에서 `(request_id, step)` 유일 제약 위반도 이 예외로 나타날 것으로 예상한다. 그때 직접 확인한다.
+- 다음에 할 일: M1-2의 완료 여부를 정한다. 완료라면 M1-3 — 결재 결정 엔티티와 `(request_id, step)` 유일 제약을 만든다.
