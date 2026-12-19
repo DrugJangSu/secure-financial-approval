@@ -343,3 +343,30 @@
   - 외래 키 제약의 이름은 Hibernate가 자동으로 붙였다.
   - M5의 소유권 검사에서 작성자 id와 행위자 id를 비교할 때 `equals`를 쓴다.
 - 다음에 할 일: M1-2 구간 ③ — `expenditure` 패키지에 `ExpenditureRequestRepository`를 만들고, 요청을 저장한 뒤 다시 읽는 테스트를 쓴다.
+
+
+## 2026-12-19 · M1-2 구간 ③ ExpenditureRequestRepository와 저장·조회 테스트
+- 한 일:
+  - `expenditure` 패키지에 `ExpenditureRequestRepository`를 만들었다. `JpaRepository<ExpenditureRequest, Long>`을 상속하고 직접 만든 메서드는 없다. 조회 메서드는 M2에서 필요할 때 추가한다.
+  - 테스트 쪽에 `expenditure` 패키지를 만들고 `ExpenditureRequestRepositoryTest`를 썼다. 테스트는 두 개다.
+    - `save_assignsIdAndStartsAsDraft`: 저장하면 id가 생기고 상태가 `DRAFT`다.
+    - `findById_returnsSavedRequest`: 저장하고 `flush`, `clear`를 한 뒤 다시 읽으면 제목, 금액, 집행 구분, 작성자 id가 저장한 값과 같다. `submittedAt`은 비어 있고 `createdAt`, `updatedAt`은 채워져 있다.
+- 확인한 것:
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL. 테스트 보고서에서 7 tests, 0 failures를 확인했다(`ExpenditureRequestRepositoryTest` 2, `UserRepositoryTest` 3, `HealthControllerTest` 1, `SecureFinancialApprovalApplicationTests` 1).
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - `status`를 DB에서 다시 읽은 값. `DRAFT` 확인은 저장 직후의 객체로만 했다. `reason`도 다시 읽어 비교하지 않았다.
+  - `amount`의 CHECK가 0 이하의 값을 실제로 거부하는지, 외래 키가 없는 사용자 id를 실제로 거부하는지.
+  - `updatedAt`이 수정할 때 갱신되는지. 채워져 있다는 것만 봤다.
+- 배운 것:
+  - 요청보다 작성자를 먼저 저장해야 한다. `requester_id`에 넣을 id가 있어야 하기 때문이다.
+  - 다시 읽은 요청의 작성자와 처음 만든 `requester`는 같은 사람이지만 다른 객체다. 메모리를 비우고 새로 읽었기 때문이다. 그래서 객체가 아니라 id끼리 비교한다.
+  - 작성자는 지연 로딩이지만 `getRequester().getId()`는 쓸 수 있다. id는 `requester_id` 컬럼에서 이미 읽은 값이다.
+  - `1_500_000L`의 밑줄은 자릿수를 읽기 쉽게 하는 표기이고 값은 그대로다.
+- 문제가 있었다면:
+  - 처음 실행한 `./gradlew test`에서 7개 중 6개가 실패했다. 새 테스트뿐 아니라 지난번에 통과하던 `UserRepositoryTest`와 `contextLoads`도 실패했고, DB를 쓰지 않는 `HealthControllerTest`만 통과했다 → 가장 아래 원인은 `HibernateException at DialectFactoryImpl`이었다. 실패한 테스트의 공통점이 DB 연결이라 새 코드가 아니라 테스트 DB 연결 문제로 봤다 → 컨테이너 상태는 기록하지 못했다 → 다시 실행해 7개가 모두 통과했다.
+- 알아 둘 것:
+  - 테스트 여러 개가 같은 `IllegalStateException`으로 한꺼번에 실패하면 맨 처음 실패한 테스트의 가장 아래 `Caused by`를 본다. 나머지는 Spring이 실패한 설정을 다시 시도하지 않아서 생긴 것이다.
+  - `mysql-test` 컨테이너는 볼륨이 없어 띄울 때마다 DB를 새로 준비한다. 띄운 직후에는 잠시 접속이 안 될 수 있다.
+  - 두 테스트가 같은 로그인 ID `requester1`을 쓰지만 충돌하지 않는다. `@DataJpaTest`가 테스트마다 끝에서 롤백한다.
+- 다음에 할 일: M1-2 구간 ④ — `ExpenditureRequestRepositoryTest`에 금액 0으로 저장하면 예외가 나는 테스트를 쓴다. `UserRepositoryTest`의 `save_duplicateUsername_fails`와 같은 모양이다. 같은 구간에서 `status`를 다시 읽어 확인하는 줄도 넣는다.
