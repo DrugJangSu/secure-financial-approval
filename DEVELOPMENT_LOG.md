@@ -397,3 +397,32 @@
   - M2-4에서 입력 검증이 400으로 먼저 걸러내면, DB의 CHECK는 검증을 거치지 않은 값에 대한 마지막 방어선으로 남는다.
   - M7-3에서 `(request_id, step)` 유일 제약 위반도 이 예외로 나타날 것으로 예상한다. 그때 직접 확인한다.
 - 다음에 할 일: M1-2의 완료 여부를 정한다. 완료라면 M1-3 — 결재 결정 엔티티와 `(request_id, step)` 유일 제약을 만든다.
+
+
+## 2026-12-19 · M1-3 구간 ① 결재 단계와 결정 결과 enum
+- 한 일:
+  - M1-2를 완료로 정했다. 확인하지 않고 남긴 것(음수 금액, 외래 키 거부, `reason` 재조회, `updatedAt` 갱신)은 M1-2 구간 ④의 기록에 있다.
+  - `approval` 패키지를 만들었다. PLAN에 없던 이름이라 이번에 정했다. 결재에 관한 것을 모으는 패키지이고 `user`, `expenditure`와 같은 층이다.
+  - `ApprovalStep` enum을 만들었다. 값은 PLAN 5.2의 `APPROVAL` 하나다.
+  - `DecisionResult` enum을 만들었다. 값은 PLAN 5.2의 `APPROVED`, `REJECTED`.
+- 확인한 것:
+  - 두 enum을 main으로 옮긴 뒤 전체 `./gradlew test`가 BUILD SUCCESSFUL.
+  - `git status`에 새 폴더 `src/main/java/io/github/drugjangsu/sfas/approval/` 하나만 보였다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 두 enum이 테이블 컬럼으로 저장되는 것. 아직 어디서도 쓰지 않는다. 구간 ②와 ③에서 한다.
+  - 이번 실행들의 테스트 보고서. 테스트를 추가하지 않아 열어 보지 않았다.
+- 배운 것:
+  - enum의 중괄호 안에는 그 자리에 올 수 있는 값의 목록을 적는다. 다른 enum의 이름을 적는 곳이 아니다.
+  - 값이 하나뿐인 `step`도 enum으로 둔다. M9에서 검토 단계가 생기면 `REVIEW` 값 하나만 추가하면 된다(PLAN 2.5, 4.5).
+  - 결정 결과에 `RequestStatus`를 다시 쓰지 않는다. 그렇게 하면 결정 결과 자리에 `DRAFT`나 `CANCELED`도 넣을 수 있게 된다. 값이 둘뿐인 enum을 따로 두면 타입이 그것을 막는다.
+  - `src/main`은 서버를 이루는 코드, `src/test`는 그것을 검사하는 코드다. 테스트 코드는 main의 클래스를 쓸 수 있지만 main의 코드는 test의 클래스를 볼 수 없다.
+- 문제가 있었다면:
+  - 커밋 전 `git status`에 새 폴더가 `src/test/java/.../approval/`로 보였다 → 패키지를 main이 아니라 test 쪽에 만든 것이었다. 두 enum을 아직 아무도 쓰지 않아 테스트는 통과했다 → `mkdir -p`로 main 쪽 폴더를 만들고 `mv`로 두 파일을 옮긴 뒤 `rmdir`로 test 쪽 빈 폴더를 지웠다. `package` 줄은 같아서 고치지 않았다 → `ls`로 두 파일의 위치를, 다시 돌린 `./gradlew test`의 BUILD SUCCESSFUL을, `git status`의 경로가 `src/main/...`으로 바뀐 것을 확인했다.
+  - `DecisionResult`의 값을 처음에 `Role, RequestStatus`로 적었다. 컴파일은 되지만 뜻이 틀려 리뷰에서 `APPROVED`, `REJECTED`로 고쳤다.
+  - `./gradlew test`가 한 번 19초 동안 완료된 테스트 0개인 채로 진행되지 않아 `Ctrl + C`로 중단했다. 곧바로 다시 실행하니 3초에 BUILD SUCCESSFUL이었다. 원인은 확인하지 못했다.
+- 알아 둘 것:
+  - 프로젝트 창에서 `main`과 `test` 아래의 `sfas` 폴더는 모양이 같다. 새 파일을 만들 때 어느 쪽을 우클릭했는지 확인한다.
+  - 그대로 커밋했다면 구간 ②에서 main의 엔티티가 이 enum들을 찾지 못해 컴파일 오류가 났을 것이다.
+  - 엔티티에서 이 enum들을 필드로 쓸 때 `@Enumerated(EnumType.STRING)`과 `@JdbcTypeCode(SqlTypes.VARCHAR)`를 함께 붙인다. 이유는 M1-1 구간 ②의 트러블슈팅에 있다.
+- 다음에 할 일: M1-3 구간 ② — `approval` 패키지(main)에 `ApprovalDecision` 엔티티를 만든다. 시작 전에 `(request_id, step)` 유일 제약의 이름을 직접 붙일지 정한다(M1-1 구간 ④에서 미룬 결정).
