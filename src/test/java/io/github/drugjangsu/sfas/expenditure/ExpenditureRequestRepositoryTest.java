@@ -1,12 +1,13 @@
 package io.github.drugjangsu.sfas.expenditure;
-
 import io.github.drugjangsu.sfas.user.User;
 import io.github.drugjangsu.sfas.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.dao.DataIntegrityViolationException;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,9 +61,22 @@ class ExpenditureRequestRepositoryTest {
         assertThat(request.getTitle()).isEqualTo("출장 여비");
         assertThat(request.getAmount()).isEqualTo(300_000L);
         assertThat(request.getCategory()).isEqualTo(ExpenditureCategory.TRAVEL);
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.DRAFT);
         assertThat(request.getRequester().getId()).isEqualTo(requester.getId());
         assertThat(request.getSubmittedAt()).isNull();
         assertThat(request.getCreatedAt()).isNotNull();
         assertThat(request.getUpdatedAt()).isNotNull();
+    }
+    @Test
+    void save_zeroAmount_fails() {
+        // 준비: 작성자를 저장하고, 금액이 0인 요청을 만든다
+        User requester = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureRequest request = new ExpenditureRequest(
+                requester, "금액 없는 요청", ExpenditureCategory.ETC, 0L, "CHECK 확인용");
+
+        // 실행과 확인: 저장하면 DB가 거부해 예외가 나야 한다
+        assertThatThrownBy(() -> requestRepository.saveAndFlush(request))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }
