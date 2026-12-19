@@ -426,3 +426,34 @@
   - 그대로 커밋했다면 구간 ②에서 main의 엔티티가 이 enum들을 찾지 못해 컴파일 오류가 났을 것이다.
   - 엔티티에서 이 enum들을 필드로 쓸 때 `@Enumerated(EnumType.STRING)`과 `@JdbcTypeCode(SqlTypes.VARCHAR)`를 함께 붙인다. 이유는 M1-1 구간 ②의 트러블슈팅에 있다.
 - 다음에 할 일: M1-3 구간 ② — `approval` 패키지(main)에 `ApprovalDecision` 엔티티를 만든다. 시작 전에 `(request_id, step)` 유일 제약의 이름을 직접 붙일지 정한다(M1-1 구간 ④에서 미룬 결정).
+
+
+## 2026-12-19 · M1-3 구간 ② ApprovalDecision 엔티티
+- 한 일:
+  - `approval` 패키지에 `ApprovalDecision` 엔티티를 만들었다. 테이블은 `approval_decisions`, 필드는 `id`, `request`, `step`, `decider`, `decision`, `comment`, `decidedAt`.
+  - `(request_id, step)` 유일 제약에 이름 `uk_approval_decisions_request_step`을 직접 붙이기로 정했다. 대안은 Hibernate가 이름을 붙이게 두는 것이었다. 제약을 어겼을 때 오류에 이 이름이 나와 무엇을 어겼는지 알 수 있게 하려는 것이다. M1-1 구간 ④에서 미룬 결정이다.
+  - `request`와 `decider`를 `@ManyToOne`(지연 로딩)으로 두었다.
+  - 모든 컬럼에 `updatable = false`를 붙이고 setter를 만들지 않았다. 결정은 한 번 쓰면 고치지 않는다.
+  - getter 7개를 IntelliJ의 생성 기능으로 만들었다.
+- 확인한 것:
+  - `./gradlew bootRun`에서 실행된 `create table approval_decisions`의 컬럼이 PLAN 5.2와 일치한다: `id bigint not null auto_increment`, `request_id bigint not null`, `step varchar(20) not null`, `decider_id bigint not null`, `decision varchar(20) not null`, `comment varchar(500)`, `decided_at datetime(6) not null`.
+  - 이어서 `add constraint uk_approval_decisions_request_step unique (request_id, step)`, `decider_id`에서 `users (id)`로 가는 외래 키, `request_id`에서 `expenditure_requests (id)`로 가는 외래 키가 실행됐다.
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL.
+  - `git status`에 새 파일 `src/main/java/io/github/drugjangsu/sfas/approval/ApprovalDecision.java` 하나만 보였다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 결정을 실제로 저장하고 다시 읽는 것, 같은 `(request_id, step)`을 두 번 저장하면 거부되는 것. 구간 ③의 테스트에서 한다.
+  - `decidedAt`이 자동으로 채워지는지.
+  - 테스트 DB에 만들어진 테이블의 정의. 개발 DB의 SQL만 봤다.
+- 배운 것:
+  - 컬럼 두 개의 조합에 거는 유일 제약은 필드에 붙이는 `@Column(unique = true)`로 표현할 수 없어 `@Table`의 `uniqueConstraints`에 적는다. `columnNames`에는 Java 필드 이름이 아니라 DB 컬럼 이름을 쓴다.
+  - `@JoinColumn(name = ...)`은 바로 아래 필드가 DB의 어느 컬럼에 저장되는지 적는 자리다.
+  - 엔티티의 내용 대부분은 PLAN 5.2의 표를 Java 문법으로 옮긴 것이다. 새로 본 애너테이션은 `@UniqueConstraint` 하나였고 나머지는 `User`와 `ExpenditureRequest`에서 쓴 것이다.
+- 문제가 있었다면:
+  - 뼈대의 빈칸을 채우다 값이 한 칸씩 밀려 들어갔다(`@JoinColumn`의 이름 자리에 `User`와 `500`). 실행하기 전 리뷰에서 고쳤다.
+- 알아 둘 것:
+  - `decision`과 `step`에 값 목록을 제한하는 CHECK가 자동으로 붙었다(`decision in ('APPROVED','REJECTED')`, `step in ('APPROVAL')`). PLAN 5.2에 없던 추가분이다. M9에서 `REVIEW` 단계를 넣으면 `step`의 CHECK도 바꿔야 한다. M8-2에서 "PLAN과 달라진 점"으로 정리한다.
+  - `add constraint ... unique`보다 먼저 `alter table approval_decisions drop index uk_approval_decisions_request_step`이 실행됐다. 방금 만든 테이블인데도 나왔고, 서버는 정상적으로 시작됐다. 이유는 직접 확인하지 않았다.
+  - 외래 키 제약 두 개의 이름은 Hibernate가 자동으로 붙였다.
+  - "반려일 때는 의견 필수"는 넣지 않았다. M3-3에서 넣는다.
+- 다음에 할 일: M1-3 구간 ③ — `approval` 패키지(main)에 `ApprovalDecisionRepository`를 만들고, 테스트 쪽에 결정을 저장하는 테스트와 같은 `(request_id, step)`을 두 번 저장하면 예외가 나는 테스트를 쓴다.
