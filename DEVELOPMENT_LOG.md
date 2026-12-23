@@ -457,3 +457,36 @@
   - 외래 키 제약 두 개의 이름은 Hibernate가 자동으로 붙였다.
   - "반려일 때는 의견 필수"는 넣지 않았다. M3-3에서 넣는다.
 - 다음에 할 일: M1-3 구간 ③ — `approval` 패키지(main)에 `ApprovalDecisionRepository`를 만들고, 테스트 쪽에 결정을 저장하는 테스트와 같은 `(request_id, step)`을 두 번 저장하면 예외가 나는 테스트를 쓴다.
+
+
+## 2026-12-23 · M1-3 구간 ③ ApprovalDecisionRepository와 저장·중복 테스트
+- 한 일:
+  - `approval` 패키지(main)에 `ApprovalDecisionRepository`를 만들었다. `JpaRepository<ApprovalDecision, Long>`을 상속하고 직접 만든 메서드는 없다.
+  - 테스트 쪽에 `approval` 패키지를 만들고 `ApprovalDecisionRepositoryTest`를 썼다. 테스트는 두 개다.
+    - `save_thenFindById_returnsDecision`: 결정을 저장하고 `flush`, `clear`를 한 뒤 다시 읽으면 요청 id, 단계, 결정자 id, 결정 결과가 저장한 값과 같다. 의견은 비어 있고 `decidedAt`은 채워져 있다.
+    - `save_sameRequestAndStepTwice_fails`: 같은 요청의 같은 단계에 두 번째 결정을 `saveAndFlush`하면 `DataIntegrityViolationException`이 난다. 두 번째 결정은 다른 승인자가 반려로 내리게 했다.
+  - 코드는 두 번에 나눠 커밋했다(저장소와 저장 테스트, 중복 테스트).
+- 확인한 것:
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL. 테스트 보고서에서 10 tests, 0 failures를 확인했다(`ApprovalDecisionRepositoryTest` 2, `ExpenditureRequestRepositoryTest` 3, `UserRepositoryTest` 3, `HealthControllerTest` 1, `SecureFinancialApprovalApplicationTests` 1).
+  - 구간 ②에서 `alter table` 문장으로만 본 `(request_id, step)` 유일 제약이 실제로 두 번째 저장을 거부한다. 결정자와 결정 결과가 달라도 거부한다.
+  - `decision`, `step`이 DB에 저장됐다가 다시 읽혀도 같은 enum 값이다. `decidedAt`이 자동으로 채워진다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 예외가 어떤 제약 때문에 났는지. 예외의 종류만 봤고 제약 이름(`uk_approval_decisions_request_step`)은 확인하지 않았다.
+  - 다른 요청이면 같은 단계의 결정이 저장되는지(제약이 너무 넓게 걸리지 않았는지).
+  - 두 저장이 동시에 들어오는 경우. 순서대로 두 번 저장했다. 동시는 M7에서 한다.
+  - 테스트 DB에 만들어진 테이블의 정의.
+- 배운 것:
+  - 결정 한 건을 저장하려면 사용자 두 명, 요청, 결정 순서로 저장해야 한다. 결정이 요청과 결정자를 외래 키로 가리키기 때문이다.
+  - 유일 제약은 `(request_id, step)`만 본다. 누가 무엇을 결정했는지는 보지 않는다.
+  - `save`는 SQL을 언제 보낼지 JPA에 맡기고, `saveAndFlush`는 지금 바로 보낸다. DB가 거부하는지를 그 자리에서 보려면 `saveAndFlush`를 쓴다.
+  - Gradle은 지난 실행 이후 코드가 바뀌지 않았으면 테스트를 다시 돌리지 않고 `up-to-date`로 끝낸다. 실제로 돌아간 시각은 테스트 보고서 맨 아래에 있다.
+- 문제가 있었다면:
+  - 처음 실행한 `./gradlew test`에서 9개 중 8개가 실패했다. DB를 쓰지 않는 `HealthControllerTest`만 통과했다 → 함께 실행한 `docker compose ps`가 `failed to connect to the docker API ... check if ... the daemon is running`을 출력했다. Docker Desktop이 꺼져 있었다 → Docker Desktop을 켰다. `docker compose ps`에서 `mysql`, `mysql-test` 모두 `Up 3 seconds`였다 → 다시 실행해 9개가 모두 통과했다.
+  - 12월 19일(M1-2 구간 ③)의 실패도 증상이 같았다(`HibernateException at DialectFactoryImpl`, DB를 쓰는 테스트만 실패). 그날은 Docker의 상태를 보지 못했으므로 같은 원인이라고 확인한 것은 아니다.
+- 알아 둘 것:
+  - 정정: M1-2 구간 ③에 "`mysql-test` 컨테이너는 볼륨이 없어 띄울 때마다 DB를 새로 준비한다"고 적었는데 정확하지 않다. 오늘 `mysql-test`는 `Created 12 days ago`인 채로 다시 켜졌고, 켜진 지 몇 초 만에 테스트가 통과했다. 컨테이너를 멈췄다가 다시 켜는 것은 안의 데이터를 그대로 둔다. DB를 새로 준비하는 것은 컨테이너를 지우고 새로 만들 때다(`docker compose down` 뒤 `up`).
+  - 테스트를 돌리기 전에 Docker Desktop이 켜져 있는지 본다. M8-1에서 README의 테스트 방법에 이 전제를 적는다.
+  - 테스트 안에서는 DRAFT 상태인 요청에 결정을 붙였다. 테이블 저장만 확인하는 테스트라 그렇고, 실제로는 M3에서 상태 전이 규칙으로 막는다.
+  - M7-3에서 이 예외를 409로 바꿀 때는 어떤 제약이 깨졌는지 구분한다. 로그인 ID 중복 같은 다른 유일 제약 위반까지 "이미 처리됨"으로 답하지 않기 위해서다.
+- 다음에 할 일: M1-3의 완료 여부를 정한다. 완료라면 M1-4 — 감사 로그 엔티티(값을 바꾸는 메서드 없음)를 만들고, 저장소에는 저장과 조회만 둔다.
