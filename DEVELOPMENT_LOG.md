@@ -490,3 +490,32 @@
   - 테스트 안에서는 DRAFT 상태인 요청에 결정을 붙였다. 테이블 저장만 확인하는 테스트라 그렇고, 실제로는 M3에서 상태 전이 규칙으로 막는다.
   - M7-3에서 이 예외를 409로 바꿀 때는 어떤 제약이 깨졌는지 구분한다. 로그인 ID 중복 같은 다른 유일 제약 위반까지 "이미 처리됨"으로 답하지 않기 위해서다.
 - 다음에 할 일: M1-3의 완료 여부를 정한다. 완료라면 M1-4 — 감사 로그 엔티티(값을 바꾸는 메서드 없음)를 만들고, 저장소에는 저장과 조회만 둔다.
+
+
+## 2026-12-23 · M1-4 구간 ① 감사 로그 enum
+- 한 일:
+  - M1-3을 완료로 정했다. 확인하지 않고 남긴 것(어떤 제약이 걸렸는지, 다른 요청이면 저장되는지, 동시 저장)은 M1-3 구간 ③의 기록에 있다.
+  - `audit` 패키지를 만들었다. PLAN에 없던 이름이라 이번에 정했다.
+  - `AuditAction` enum을 만들었다. 값은 PLAN 4.3의 `REQUEST_CREATED`, `REQUEST_UPDATED`, `REQUEST_SUBMITTED`, `REQUEST_CANCELED`, `REQUEST_APPROVED`, `REQUEST_REJECTED`.
+  - `AuditTargetType` enum을 만들었다. 값은 `EXPENDITURE_REQUEST` 하나다.
+  - `AuditResult` enum을 만들었다. 값은 PLAN 5.2의 `SUCCESS`, `DENIED`.
+  - 감사 로그의 이전·이후 상태를 문자열(`String`)로 두기로 정했다. 대안은 `RequestStatus` enum을 그대로 쓰는 것이었다. 감사 로그가 요청의 상태 enum에 묶이지 않게 하려는 것이다. 구간 ②에서 적용한다.
+- 확인한 것:
+  - enum 세 개를 추가한 뒤 전체 `./gradlew test`가 BUILD SUCCESSFUL.
+  - `git status`에 새 폴더 `src/main/java/io/github/drugjangsu/sfas/audit/` 하나만 보였다. `ls`로 세 파일을 확인했다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 세 enum이 테이블 컬럼으로 저장되는 것. 아직 어디서도 쓰지 않는다. 구간 ②와 ③에서 한다.
+  - 이번 실행의 테스트 보고서. 테스트를 추가하지 않아 열어 보지 않았다.
+- 배운 것:
+  - 전이는 일곱 개(T1~T7)지만 행위 종류는 여섯 개다. 취소 두 가지(T4, T5)가 `REQUEST_CANCELED`를 함께 쓴다.
+  - 반려(`REJECTED`)와 거부(`DENIED`)는 다른 일이다. 반려는 승인자가 검토하고 내린 결정이라 성공한 행위이고, 거부는 권한이 없는 시도가 서버에 막힌 것이다. 감사 로그에서는 `action`과 `result`로 나뉘어 적힌다.
+  - 이 프로젝트에서 승인은 approve로 쓴다. authorize는 권한 검사(인가)를 뜻하는 말이다.
+  - 코드의 이름은 어느 철자가 옳으냐보다 한 가지로 통일돼 있느냐가 중요하다. 이 프로젝트는 `CANCELED`(L 하나)로 쓴다.
+- 문제가 있었다면:
+  - `AuditAction`의 세 값을 처음에 `REQUEST_CANCELLED`, `REQUEST_AUTHORIZED`, `REQUEST_DENIED`로 적었다. 컴파일은 되지만 PLAN 4.3, `RequestStatus`와 이름이 달라 리뷰에서 고쳤다.
+- 알아 둘 것:
+  - `DENIED` 값을 만들어 두었을 뿐이다. 거부된 시도를 실제로 기록할지는 D9에서 정한다(M6 시작 전).
+  - 로그인 관련 행위 종류는 넣지 않았다. PLAN 5.2는 나중에 추가한다고 적고 있다.
+  - 엔티티에서 이 enum들을 필드로 쓸 때 `@Enumerated(EnumType.STRING)`과 `@JdbcTypeCode(SqlTypes.VARCHAR)`를 함께 붙인다. 이유는 M1-1 구간 ②의 트러블슈팅에 있다.
+- 다음에 할 일: M1-4 구간 ② — `audit` 패키지(main)에 `AuditLog` 엔티티를 만든다. 다른 테이블과 연관관계를 걸지 않고, 값을 바꾸는 메서드를 두지 않는다.
