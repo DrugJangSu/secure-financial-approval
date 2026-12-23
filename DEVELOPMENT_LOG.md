@@ -519,3 +519,34 @@
   - 로그인 관련 행위 종류는 넣지 않았다. PLAN 5.2는 나중에 추가한다고 적고 있다.
   - 엔티티에서 이 enum들을 필드로 쓸 때 `@Enumerated(EnumType.STRING)`과 `@JdbcTypeCode(SqlTypes.VARCHAR)`를 함께 붙인다. 이유는 M1-1 구간 ②의 트러블슈팅에 있다.
 - 다음에 할 일: M1-4 구간 ② — `audit` 패키지(main)에 `AuditLog` 엔티티를 만든다. 다른 테이블과 연관관계를 걸지 않고, 값을 바꾸는 메서드를 두지 않는다.
+
+
+## 2026-12-23 · M1-4 구간 ② AuditLog 엔티티
+- 한 일:
+  - `audit` 패키지에 `AuditLog` 엔티티를 만들었다. 테이블은 `audit_logs`, 필드는 `id`, `occurredAt`, `actorId`, `actorUsername`, `action`, `targetType`, `targetId`, `beforeStatus`, `afterStatus`, `result`, `detail`.
+  - 다른 테이블과 연관관계를 걸지 않았다. 행위자와 대상을 id 숫자와 글자로 저장한다(PLAN 5.2).
+  - 이전·이후 상태는 구간 ①에서 정한 대로 문자열(`String`)로 두었다.
+  - 생성자는 `id`와 `occurredAt`을 받지 않는다. `id`는 DB가, 시각은 `@CreationTimestamp`가 정한다(R11).
+  - 모든 컬럼에 `updatable = false`를 붙이고 setter를 만들지 않았다. getter 11개는 IntelliJ의 생성 기능으로 만들었다.
+- 확인한 것:
+  - `./gradlew bootRun`에서 실행된 `create table audit_logs`의 컬럼 11개가 PLAN 5.2와 일치한다: `id bigint not null auto_increment`, `occurred_at datetime(6) not null`, `actor_id bigint`, `actor_username varchar(30)`, `action varchar(40) not null`, `target_type varchar(30) not null`, `target_id bigint`, `before_status varchar(20)`, `after_status varchar(20)`, `result varchar(10) not null`, `detail varchar(500)`.
+  - `create table` 뒤에 `alter table audit_logs` 문장이 없었다. 외래 키와 유일 제약이 걸리지 않았다.
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL.
+  - `git status`에 새 파일 `src/main/java/io/github/drugjangsu/sfas/audit/AuditLog.java` 하나만 보였다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 로그를 실제로 저장하고 다시 읽는 것, `occurredAt`이 자동으로 채워지는 것. 구간 ③의 테스트에서 한다.
+  - `actorId`가 비어 있는 로그가 저장되는지.
+  - 테스트 DB에 만들어진 테이블의 정의. 개발 DB의 SQL만 봤다.
+- 배운 것:
+  - 감사 로그는 그 시점에 일어난 사실을 적는 독립 기록이다. 사용자나 요청이 나중에 어떻게 되든 영향받지 않도록 관계가 아니라 값으로 남긴다. 그래서 `@ManyToOne`이 없다.
+  - 비어 있을 수 있는 숫자는 `Long`으로 쓴다. 로그인하지 않은 시도는 행위자 id가 없다.
+  - IntelliJ의 생성자 만들기는 필드를 전부 인자로 넣는다. 밖에서 받으면 안 되는 필드(`id`, 시각)는 직접 빼야 한다.
+  - 시각을 생성자로 받으면 호출하는 코드가 원하는 시각을 적을 수 있게 된다. 감사 기록의 시각은 서버가 정해야 한다.
+- 문제가 있었다면:
+  - `result`의 타입을 비워 둔 채 IntelliJ로 생성자와 getter를 만들었다. 그 결과 생성자가 `id`와 `occurredAt`을 받고 `result`는 받지 않았으며, `actorUsername` 필드와 getter 두 개가 빠졌다. 컴파일은 되는 상태였다 → 실행하기 전 리뷰에서 발견했다. 그대로였다면 `result`가 항상 비어 저장할 때마다 NOT NULL 제약으로 실패했을 것이다 → 타입을 `AuditResult`로 채우고, 빠진 필드를 넣고, 생성자를 고치고, getter 두 개를 추가했다 → `create table`의 컬럼 11개와 전체 테스트 통과로 확인했다. 저장이 실제로 되는지는 구간 ③에서 확인한다.
+- 알아 둘 것:
+  - `action`, `result`, `target_type`에 값 목록을 제한하는 CHECK가 자동으로 붙었다. PLAN 5.2에 없던 추가분이다. 나중에 로그인 관련 행위 종류를 `AuditAction`에 넣으면 `action`의 CHECK도 바꿔야 한다. M8-2에서 "PLAN과 달라진 점"으로 정리한다.
+  - 인덱스는 걸지 않았다. PLAN 5.3대로 M6에서 조회 API를 만들 때 실제 쿼리를 보고 정한다.
+  - 수정·삭제를 막는 것은 지금 "수단을 만들지 않는 것"뿐이다. DB에 직접 접속한 변경은 막지 못한다(PLAN 7.7의 한계).
+- 다음에 할 일: M1-4 구간 ③ — `audit` 패키지(main)에 `AuditLogRepository`를 만든다. 저장과 조회만 열어 두는 방법을 먼저 정한 뒤, 테스트 쪽에 저장·조회 테스트를 쓴다.
