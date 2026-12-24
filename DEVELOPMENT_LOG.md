@@ -582,3 +582,38 @@
   - `save`는 id가 이미 있는 객체를 받으면 수정으로 동작한다. `AuditLog`는 setter가 없고, 생성자가 id를 받지 않고, 모든 컬럼이 `updatable = false`라 이 경로로 값을 바꿀 수단이 없다. 다만 "수정이 실제로 안 된다"를 테스트로 확인한 것은 아니다.
   - 조회 메서드는 `findById` 하나다. 감사 로그 목록과 조건 조회는 M6-4에서 필요할 때 추가한다.
 - 다음에 할 일: M1-4의 완료 여부를 정한다. 완료라면 M1-5 — 로컬·테스트용 시드 계정(요청자 2명, 승인자 1명, 요청자 겸 승인자 1명, 감사자 1명)을 넣는다. 비밀번호는 M4에서 채운다.
+
+
+## 2026-12-24 · M1-5 구간 ①② SeedAccountLoader와 테스트
+- 한 일:
+  - M1-4를 완료로 정했다. 확인하지 않고 남긴 것(행위자 id가 비어 있는 로그, `DENIED` 로그, 수정이 실제로 안 되는지)은 M1-4 구간 ③의 기록에 있다.
+  - 시드 계정을 넣는 방식을 정했다. Java 코드로 넣는다. 대안은 SQL 파일(`data.sql`)이었다. 이미 만든 엔티티와 저장소를 쓸 수 있고, 이미 있는 계정을 건너뛰기 쉽기 때문이다.
+  - 자동 실행은 local에서만 하기로 정했다. PLAN 8.3은 "로컬·테스트용"이라고 적고 있지만, 테스트들이 `requester1`, `approver1` 같은 로그인 ID를 직접 만들어 쓰고 있어 시드가 먼저 들어가 있으면 유일 제약에 걸릴 수 있다. 테스트에서는 필요한 테스트가 같은 코드를 직접 부른다.
+  - 비밀번호 칸에는 표시용 값 `NOT_SET_UNTIL_M4`를 넣기로 정했다. `password_hash`가 NOT NULL이라 비워 둘 수 없고, 실제 해시는 M4에서 채운다.
+  - `user` 패키지(main)에 `SeedAccountLoader`를 만들었다. `load()`는 계정 다섯 개를 넣는다: `requester1`·`requester2`(REQUESTER), `approver1`(APPROVER), `dual1`(REQUESTER, APPROVER), `auditor1`(AUDITOR). 이미 있는 로그인 ID는 건너뛴다.
+  - 테스트 쪽에 `SeedAccountLoaderTest`를 썼다. 테스트는 두 개다.
+    - `load_createsFiveAccountWithRoles`: 한 번 부르면 사용자가 다섯 명이고, `requester1`, `approver1`, `dual1`, `auditor1`의 역할이 계획과 같다.
+    - `load_twice_keepsFiveAccounts`: 두 번 불러도 사용자가 다섯 명이다.
+- 확인한 것:
+  - 고친 뒤 전체 `./gradlew test`가 BUILD SUCCESSFUL. 직전의 실패한 실행에서 테스트가 모두 13개 실행된 것을 봤다.
+  - `auditor1`은 `containsExactly(Role.AUDITOR)`로 확인했다. 감사자가 다른 역할을 함께 갖지 않는다(PLAN 3.4의 제안을 시드 구성으로 지킨다).
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다. 표시용 값 `NOT_SET_UNTIL_M4`는 걸리지 않았다.
+- 확인하지 않은 것:
+  - local에서 서버를 켰을 때 계정이 실제로 들어가는지. 아직 `load()`를 부르는 곳이 없다. 구간 ③에서 한다.
+  - `requester2`의 역할. 테스트에서 따로 확인하지 않았다.
+  - 저장된 비밀번호 칸의 값. `User`에 그 값을 읽는 메서드가 없다.
+  - 이번 통과한 실행의 테스트 보고서는 열어 보지 않았다.
+- 배운 것:
+  - `@Component`는 Spring이 그 클래스를 하나 만들어 관리하게 하는 표시다.
+  - 실제 코드에서는 필요한 부품을 생성자로 받는다. Spring이 만들 때 넣어 주고, 테스트에서는 `new SeedAccountLoader(userRepository)`처럼 직접 넣어 줄 수 있다.
+  - `@DataJpaTest`는 엔티티와 저장소만 준비한다. `@Component`가 붙은 다른 클래스는 만들어 주지 않는다.
+  - `Role... roles`의 점 세 개는 값을 몇 개든 받는다는 뜻이다.
+  - `orElseThrow()`는 값이 있으면 꺼내고 없으면 예외를 던진다. `containsExactly`는 적은 것이 빠짐없이, 그것만 들어 있는지 본다.
+  - 테스트가 실패하면 코드가 틀렸는지, 테스트에 적은 기대가 틀렸는지를 둘 다 본다. 기준은 계획(계정 표)이다.
+- 문제가 있었다면:
+  - 역할을 확인하는 줄의 로그인 ID를 `approver1` 대신 `requester2`로 잘못 적었다 → `./gradlew test`에서 13개 중 이 테스트 하나가 `AssertionFailedError at SeedAccountLoaderTest.java:31`로 실패했다 → 31번째 줄이 "`requester2`의 역할은 APPROVER"라고 말하고 있었고, `SeedAccountLoader`는 계획대로 REQUESTER를 주고 있었다. 틀린 쪽은 테스트였다 → 로그인 ID를 `approver1`로 고쳤다 → 다시 실행해 BUILD SUCCESSFUL.
+- 알아 둘 것:
+  - 표시용 값 `NOT_SET_UNTIL_M4`는 해시 형식이 아니다. M4에서 비밀번호 검사를 붙이면 어떤 비밀번호와도 일치하지 않을 것으로 예상한다. 실제로 그런지는 M4에서 확인한다.
+  - 같은 모양이 반복되는 긴 줄은 복사한 뒤 고치고, 커밋 전에 확인 줄을 한 줄씩 읽는다.
+  - 시드 계정의 로그인 ID와 표시 이름은 모두 가상이다. M8-1에서 README에 적는다.
+- 다음에 할 일: M1-5 구간 ③ — local 프로필에서만 서버가 시작할 때 `SeedAccountLoader.load()`를 부르는 부품을 만든다. 서버를 켠 뒤 개발 DB에 계정 다섯 개가 들어갔는지, 다시 켜도 다섯 개인지 확인한다.
