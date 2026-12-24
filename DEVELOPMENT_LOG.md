@@ -550,3 +550,35 @@
   - 인덱스는 걸지 않았다. PLAN 5.3대로 M6에서 조회 API를 만들 때 실제 쿼리를 보고 정한다.
   - 수정·삭제를 막는 것은 지금 "수단을 만들지 않는 것"뿐이다. DB에 직접 접속한 변경은 막지 못한다(PLAN 7.7의 한계).
 - 다음에 할 일: M1-4 구간 ③ — `audit` 패키지(main)에 `AuditLogRepository`를 만든다. 저장과 조회만 열어 두는 방법을 먼저 정한 뒤, 테스트 쪽에 저장·조회 테스트를 쓴다.
+
+
+## 2026-12-24 · M1-4 구간 ③ AuditLogRepository와 저장·조회 테스트
+- 한 일:
+  - `audit` 패키지(main)에 `AuditLogRepository`를 만들었다. `JpaRepository`가 아니라 메서드가 없는 `Repository<AuditLog, Long>`을 상속하고, `save`와 `findById` 두 메서드만 직접 적었다. 대안은 다른 저장소들처럼 `JpaRepository`를 상속하는 것이었다. 그러면 `delete`, `deleteAll` 같은 삭제 메서드가 함께 따라온다.
+  - 테스트 쪽에 `audit` 패키지를 만들고 `AuditLogRepositoryTest`를 썼다. `save_thenFindById_returnsLog`는 로그를 저장하고 `flush`, `clear`를 한 뒤 다시 읽어, 행위자 id, 로그인 ID, 행위 종류, 대상 종류, 대상 id, 이전 상태, 이후 상태, 결과가 저장한 값과 같은지 본다. `detail`은 비어 있고 `occurredAt`은 채워져 있다.
+  - 코드를 복사하지 않고 직접 타이핑했다.
+- 확인한 것:
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL. 테스트 보고서에서 11 tests, 0 failures를 확인했다(`AuditLogRepositoryTest` 1, `ApprovalDecisionRepositoryTest` 2, `ExpenditureRequestRepositoryTest` 3, `UserRepositoryTest` 3, `HealthControllerTest` 1, `SecureFinancialApprovalApplicationTests` 1).
+  - 사용자와 요청을 미리 저장하지 않고도 감사 로그가 저장된다. 행위자 id와 대상 id에 아무 숫자를 넣었다. 외래 키가 없기 때문이다.
+  - enum 세 개(`action`, `targetType`, `result`)가 DB에 저장됐다가 다시 읽혀도 같은 값이다. `occurredAt`이 자동으로 채워진다.
+  - 커밋 전에 `grep`으로 `getAction` 검사가 한 줄, `getBeforeStatus` 검사가 한 줄인 것을 확인했다. 그 뒤의 `./gradlew test`는 `4 up-to-date`였다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 행위자 id가 비어 있는(`null`) 로그가 저장되는지.
+  - `DENIED` 결과의 로그.
+  - 삭제 메서드가 없다는 것을 자동화 테스트로 확인하지는 않았다. 인터페이스에 적지 않았다는 것이 근거다.
+  - 테스트 DB에 만들어진 테이블의 정의.
+- 배운 것:
+  - `Repository`는 메서드가 하나도 없는 인터페이스이고, `CrudRepository`를 거쳐 `JpaRepository`로 내려가며 메서드가 늘어난다. Spring Data는 인터페이스에 적힌 메서드만 구현해 준다. 필요한 것만 적으면 나머지는 호출 자체가 컴파일되지 않는다.
+  - `assertThat(...)`으로 끝나는 줄은 검사가 아니다. 뒤에 `.isPresent()` 같은 메서드가 붙어야 검사다. `assertThat((found).isPresent())`는 컴파일되고 통과하지만 아무것도 확인하지 않는다.
+  - `AssertionFailedError`는 검사한 값이 기대와 달랐다는 뜻이고, `파일이름:줄번호`가 틀린 줄을 알려 준다. DB 연결 실패 때의 `IllegalStateException`과 달리 그 테스트 하나만 실패한다.
+  - 테스트 보고서는 `./gradlew test`를 실행할 때마다 새로 만들어진다. 맨 아래 시각으로 언제 것인지 구분한다.
+  - 이 저장소에는 `saveAndFlush`가 없다. 적지 않았기 때문이다. SQL을 바로 보낼 때는 `em.flush()`를 쓴다.
+- 문제가 있었다면:
+  - 테스트의 기대값을 `AuditAction.REQUEST_SUBMITTED`로 잘못 적었다 → `./gradlew test`에서 11개 중 이 테스트 하나가 `AssertionFailedError at AuditLogRepositoryTest.java:35`로 실패했다 → 35번째 줄의 기대값을 저장한 값과 같은 `REQUEST_APPROVED`로 고쳤다 → 다시 실행해 11개가 모두 통과했다.
+  - 테스트가 잡아 주지 않는 실수가 두 번 있었다. 괄호를 잘못 써서 검사가 없는 줄이 됐고(`assertThat((found).isPresent())`), 위의 줄을 고치다가 이전 상태 검사를 행위 종류 검사로 덮어써 같은 검사가 두 번 들어갔다. 둘 다 테스트는 통과하는 상태였고 리뷰에서 발견했다 → 각각 `assertThat(found).isPresent()`, `getBeforeStatus()` 검사로 고쳤다 → `grep`으로 줄을 확인했다.
+- 알아 둘 것:
+  - 테스트가 통과한다는 것은 "적어 둔 검사가 모두 맞았다"는 뜻이다. 검사를 빠뜨렸는지는 알려 주지 않는다. 커밋 전에 확인 부분을 한 줄씩 읽는다.
+  - `save`는 id가 이미 있는 객체를 받으면 수정으로 동작한다. `AuditLog`는 setter가 없고, 생성자가 id를 받지 않고, 모든 컬럼이 `updatable = false`라 이 경로로 값을 바꿀 수단이 없다. 다만 "수정이 실제로 안 된다"를 테스트로 확인한 것은 아니다.
+  - 조회 메서드는 `findById` 하나다. 감사 로그 목록과 조건 조회는 M6-4에서 필요할 때 추가한다.
+- 다음에 할 일: M1-4의 완료 여부를 정한다. 완료라면 M1-5 — 로컬·테스트용 시드 계정(요청자 2명, 승인자 1명, 요청자 겸 승인자 1명, 감사자 1명)을 넣는다. 비밀번호는 M4에서 채운다.
