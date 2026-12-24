@@ -671,3 +671,41 @@
   - 감사 로그의 이전·이후 상태는 문자열로 저장한다.
   - 감사 로그 저장소는 `JpaRepository`가 아니라 `Repository`를 상속한다.
 - 다음에 할 일: M2를 시작하기 전에 D10(요청 목록 API 구성)을 정한다. 그 뒤 M2-1 — "현재 행위자" 부품(임시로 `X-Actor-Id` 헤더)과 요청 생성 API.
+
+
+
+## 2026-12-24 · D10 결정, M2-1 구간 ①② 생성용 DTO와 서비스
+- 한 일:
+  - D10(요청 목록 API 구성)을 "역할별로 분리"로 정하고 PLAN.md를 v0.7로 고쳤다. 내 요청 `GET /api/requests/mine`, 결재 대상 `GET /api/approvals`, 감사용 전체 `GET /api/audit/requests`로 나눈다. 단건 조회는 `GET /api/requests/{id}` 하나다.
+  - 구간 ①: `expenditure` 패키지(main)에 레코드 두 개를 만들었다. `ExpenditureCreateRequest`(입력: 제목, 집행 구분, 금액, 사유)와 `ExpenditureResponse`(응답: 열 칸, 엔티티를 응답으로 바꾸는 `from`).
+  - 구간 ②: `ExpenditureRequestService`를 만들었다. `create(Long actorId, ExpenditureCreateRequest body)`가 행위자를 찾고, 요청을 만들어 저장하고, 응답으로 바꿔 돌려준다. `@Service`와 `@Transactional`을 붙였다.
+  - 행위자 id에 해당하는 사용자가 없으면 `IllegalArgumentException`을 던지기로 했다. 전용 예외 클래스는 만들지 않았다. 이 경우는 임시 헤더를 쓰는 M2~M3에만 생기기 때문이다.
+  - `ExpenditureRequestServiceTest`에 테스트 두 개를 썼다.
+- 확인한 것:
+  - `create_savesDraftOwnedByActor`: 응답에 id가 있고, 작성자 id가 넘긴 행위자의 id이고, 상태가 `DRAFT`이고, 제목·집행 구분·금액·사유가 입력한 값과 같다. 요청이 한 건 저장됐다.
+  - `create_unknownActor_fails`: DB에 없는 id(999999)로 부르면 `IllegalArgumentException`이 나고, 요청은 0건이다.
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL이고 보고서가 15 tests, 0 failures다(기존 13개 + 2개).
+  - 커밋 전에 확인 줄 열 개를 `grep`으로 뽑아 한 줄씩 대조했다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 금액이 빠진 입력. `amount`가 `null`이면 `Long`을 `long`으로 바꾸는 줄에서 `NullPointerException`이 날 것으로 예상한다. 실행해 보지는 않았다. M2-4(입력 검증)에서 막는다.
+  - `@Transactional`이 실제로 롤백하는지. 없는 행위자의 경우는 저장하기 전에 예외가 나므로, 0건이라는 결과가 롤백의 증거는 아니다.
+  - Spring이 만들어 준 서비스로 부르는 경우. 테스트에서는 `new`로 직접 만들었다.
+  - JSON과 DTO 사이의 변환, HTTP 호출. 컨트롤러가 아직 없다.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - DTO는 API가 주고받는 데이터의 모양이다. 엔티티를 그대로 내보내지 않고 따로 둔다. 입력용 DTO에 상태와 작성자 칸이 없으므로 클라이언트는 그 값을 보낼 방법이 없다(R11).
+  - `record`는 값만 담는 클래스를 짧게 쓰는 문법이다. 값을 꺼낼 때 `get`을 붙이지 않는다(`body.title()`).
+  - 입력용 DTO의 금액을 `Long`으로 두면 값이 빠졌을 때 0이 아니라 `null`이 된다. "빠졌다"와 "0원"을 구분할 수 있다.
+  - 서비스는 업무 규칙이 사는 곳이다. 행위자 id를 스스로 알아내지 않고 인자로 받는다. M4에서 id의 출처가 헤더에서 로그인 정보로 바뀌어도 서비스는 그대로다.
+  - `@Service`는 `@Component`와 같은 일을 하고 이름으로 역할을 밝힌다. `@Transactional`은 메서드 안의 DB 작업을 하나로 묶는다.
+  - `orElseThrow(() -> new 예외(...))`는 값이 있으면 꺼내고 없으면 괄호 안의 예외를 던진다.
+  - `@DataJpaTest`가 없으면 Spring이 뜨지 않아 `@Autowired` 자리가 채워지지 않는다. 컴파일은 통과하므로 빨간 줄로는 보이지 않는다.
+- 문제가 있었다면:
+  - 사유를 확인하는 줄의 기대값을 "업무용 노트북 교체" 대신 "업무용 노트북 구매"로 적었다 → `./gradlew test`에서 15개 중 하나가 `AssertionFailedError at ExpenditureRequestServiceTest.java:39`로 실패했다 → 준비 단계에서 넣은 값은 "교체"였고 서비스는 그대로 돌려줬다. 틀린 쪽은 테스트의 기대값이었다 → "교체"로 고쳤다 → 다시 실행해 BUILD SUCCESSFUL.
+  - 테스트를 처음 썼을 때 `@DataJpaTest`와 그 import가 빠져 있었고, 없는 변수 `actorId`를 썼고, 메서드 이름 한 곳이 비어 있었다. 실행 전 리뷰에서 고쳤다.
+- 알아 둘 것:
+  - 입력과 기대값에 같은 글자를 두 번 치면 어긋나기 쉽다. 제목 "노트북 구매"와 사유 "업무용 노트북 교체"가 섞였다.
+  - `ExpenditureCreateRequest`의 `Request`는 "HTTP 요청으로 들어온 데이터"라는 뜻이고, `ExpenditureRequest`의 `Request`는 "집행 요청"이라는 업무 용어다. 앞의 것은 DTO, 뒤의 것은 엔티티다.
+  - PLAN.md 0장 기록 표의 D10 "선택 이유" 칸은 아직 비어 있다. 직접 쓴다.
+- 다음에 할 일: M2-1 구간 ③ — "현재 행위자" 부품을 만든다. `X-Actor-Id` 헤더에서 행위자 id를 읽는 일을 한 클래스에만 둔다. 컨트롤러는 이 부품에게만 묻는다.
