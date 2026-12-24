@@ -617,3 +617,36 @@
   - 같은 모양이 반복되는 긴 줄은 복사한 뒤 고치고, 커밋 전에 확인 줄을 한 줄씩 읽는다.
   - 시드 계정의 로그인 ID와 표시 이름은 모두 가상이다. M8-1에서 README에 적는다.
 - 다음에 할 일: M1-5 구간 ③ — local 프로필에서만 서버가 시작할 때 `SeedAccountLoader.load()`를 부르는 부품을 만든다. 서버를 켠 뒤 개발 DB에 계정 다섯 개가 들어갔는지, 다시 켜도 다섯 개인지 확인한다.
+
+
+## 2026-12-24 · M1-5 구간 ③ LocalSeedRunner와 개발 DB 확인
+- 한 일:
+  - `user` 패키지(main)에 `LocalSeedRunner`를 만들었다. `@Profile("local")`이 붙어 있고 `ApplicationRunner`를 구현한다. 서버가 다 뜬 직후 `SeedAccountLoader.load()`를 한 번 부른다.
+  - 서버를 두 번 켜서 개발 DB에 계정이 들어가는 것과 다시 켜도 늘지 않는 것을 확인했다.
+- 확인한 것:
+  - 시작 전 개발 DB의 `users`는 비어 있었다.
+  - 첫 번째 `./gradlew bootRun`: `Started SecureFinancialApprovalApplication` 줄 뒤에 계정마다 `select`(있는지 확인) → `insert into users` → `insert into user_roles` 순서로 SQL이 나왔다. `insert into users` 5번, `insert into user_roles` 6번(`dual1`만 두 번).
+  - 조회 결과 사용자 5명(`requester1`, `requester2`, `approver1`, `dual1`, `auditor1`), 역할 6줄. `password_hash`는 모두 `NOT_SET_UNTIL_M4`.
+  - 두 번째 `./gradlew bootRun`: `Started` 뒤에 `select`만 나오고 `insert`는 없었다. `select count(*) from users`는 5.
+  - `LocalSeedRunner`를 추가한 뒤 전체 `./gradlew test`가 BUILD SUCCESSFUL. 새 테스트는 추가하지 않았다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - test 프로필에서 `LocalSeedRunner`가 만들어지지 않는다는 것을 직접 확인하지는 않았다. `@Profile("local")`과 테스트가 그대로 통과한 것이 근거다.
+  - `LocalSeedRunner`의 자동화 테스트는 없다. 서버를 켜서 눈으로 확인했다.
+- 배운 것:
+  - 프로필은 실행 환경의 이름이다. `@Profile("local")`이 붙은 클래스는 local일 때만 만들어진다.
+  - `ApplicationRunner`는 서버가 다 뜬 직후에 한 번 실행할 일을 적는 약속이다. `implements`로 그 약속을 지키겠다고 선언하고 `run` 메서드를 채운다.
+  - "무엇을 하는가"(`SeedAccountLoader`)와 "언제 하는가"(`LocalSeedRunner`)를 다른 클래스로 나누면, 앞의 것은 프로필과 상관없이 테스트할 수 있다.
+  - `docker compose exec mysql sh -c '...'`로 DB 컨테이너 안에서 조회할 수 있다. 계정과 비밀번호는 컨테이너가 가진 환경 변수(`$MYSQL_USER` 등)를 쓰므로 직접 치지 않는다.
+  - `hex(컬럼)`은 저장된 값을 글자로 바꾸지 않고 16진수로 보여 준다. 화면 표시가 믿기 어려울 때 쓴다.
+  - 서버가 켜져 있는 터미널에는 다른 명령을 칠 수 없다. 서버를 끄고 치거나 새 터미널 탭을 연다. DB 컨테이너는 서버와 별개라 서버를 꺼도 조회된다.
+- 문제가 있었다면:
+  - 조회 결과에서 표시 이름이 `요청자1`이 아니라 `???1`로 보였다 → 저장이 깨진 것인지 화면 표시만 깨진 것인지 구분해야 했다 → `--default-character-set=utf8mb4` 옵션을 붙이고 `hex(display_name)`을 함께 조회했다 → `requester1`의 값이 `EC9A94ECB2ADEC9E9031`이었고 한글도 `요청자1`로 보였다. 저장은 정상이고, 컨테이너 안 조회 프로그램의 기본 글자 설정이 한글을 표시하지 못한 것이었다.
+  - `LocalSeedRunner`에서 `seedAccountLoader.loader.load()`라고 적어 컴파일되지 않았다. 리뷰에서 `seedAccountLoader.load()`로 고쳤다.
+- 알아 둘 것:
+  - 한글이 들어 있는 표를 컨테이너 안에서 조회할 때는 `--default-character-set=utf8mb4`를 붙인다.
+  - 두 번째 실행에서 `select`가 다섯 번이 아니라 열 번 나왔다. `users` 조회마다 `user_roles` 조회가 한 번씩 따라붙었다. `User`의 역할이 `FetchType.EAGER`라서 사용자를 읽을 때 역할도 바로 읽는다. 서버를 켤 때 한 번만 일어나는 일이라 그대로 둔다.
+  - 개발 DB는 서버를 꺼도 데이터가 남는다(`mysql-data` 볼륨). 시드 계정은 한 번 들어가면 계속 있다.
+  - M4에서 시드 계정의 비밀번호 칸을 실제 해시로 바꿀 때, 이미 들어가 있는 계정은 `createIfAbsent`가 건너뛴다. 그때 기존 계정을 어떻게 갱신할지 정해야 한다.
+  - M8-1에서 README에 시드 계정 목록을 적는다.
+- 다음에 할 일: M1-5와 M1 전체의 완료 여부를 정한다. 완료라면 M2를 시작하기 전에 D10(요청 목록 API 구성)을 정한다.
