@@ -1,6 +1,5 @@
 package io.github.drugjangsu.sfas.expenditure;
 
-
 import io.github.drugjangsu.sfas.user.User;
 import io.github.drugjangsu.sfas.user.UserRepository;
 import org.junit.jupiter.api.Test;
