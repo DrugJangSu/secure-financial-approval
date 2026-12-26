@@ -1,5 +1,6 @@
 package io.github.drugjangsu.sfas.expenditure;
 
+import java.util.List;
 import io.github.drugjangsu.sfas.user.User;
 import io.github.drugjangsu.sfas.user.UserRepository;
 import org.springframework.stereotype.Service;
@@ -28,7 +29,22 @@ public class ExpenditureRequestService {
         ExpenditureRequest saved = requestRepository.save(request);
 
         return ExpenditureResponse.from(saved);
+    }
 
+    @Transactional(readOnly = true)
+    public ExpenditureResponse get(Long actorId, Long requestId) {
+        ExpenditureRequest request = requestRepository.findById(requestId)
+                .orElseThrow(() -> new RequestNotFoundException(requestId));
+
+        return ExpenditureResponse.from(request);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ExpenditureResponse> listMine(Long actorId) {
+        return requestRepository.findByRequesterIdOrderByIdDesc(actorId)
+                .stream()
+                .map(ExpenditureResponse::from)
+                .toList();
     }
 
 
