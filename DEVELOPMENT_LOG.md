@@ -745,3 +745,44 @@
   - 헤더에 적힌 숫자를 그대로 믿는 방식이라, 누구든 남의 id를 적어 보낼 수 있다. M2~M3 동안의 임시 방식이고 M4에서 지운다(PLAN 6.5, M4-6).
   - M4에서는 `CurrentActorProvider`의 구현을 "로그인 정보에서 읽기"로 바꾸고 `HeaderCurrentActorProvider`를 삭제한다.
 - 다음에 할 일: M2-1 구간 ④ — 컨트롤러 `POST /api/requests`를 만든다. "현재 행위자" 부품에게 id를 묻고 서비스의 `create`를 부른다. MockMvc 테스트를 쓰고 Postman으로 한 번 호출한다.
+
+
+
+## 2026-12-26 · M2-1 구간 ④ 요청 생성 API와 Postman 호출
+- 한 일:
+  - `expenditure` 패키지(main)에 `ExpenditureRequestController`를 만들었다. `POST /api/requests`를 받아 "현재 행위자" 부품에게 id를 묻고 서비스의 `create`를 부른다. 성공하면 201을 돌려준다.
+  - `ExpenditureRequestControllerTest`에 테스트 두 개를 썼다. `@SpringBootTest`, `@AutoConfigureMockMvc`, `@Transactional`을 붙였다.
+  - Postman을 설치하고 켜진 서버에 요청을 한 번 보냈다.
+- 확인한 것:
+  - `create_returns201AndDraftOwnedByActor`: 201이 오고, 응답의 id가 숫자이고, 작성자 id가 헤더의 행위자이고, 상태가 `DRAFT`이고, 제목·집행 구분·금액·사유가 보낸 값과 같다. 요청이 한 건 저장됐다.
+  - `create_ignoresStatusAndRequesterIdInBody`: 본문에 `"status": "APPROVED"`, `"requesterId": 999999`를 넣어 보내도 201이 오고, 상태는 `DRAFT`, 작성자는 헤더의 행위자다.
+  - 위 두 테스트로, 진짜 요청 흐름에서 "현재 행위자" 부품이 `X-Actor-Id` 헤더를 읽는 것이 확인됐다(구간 ③에서 남긴 항목).
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL이고 보고서가 20 tests, 0 failures다(기존 18개 + 2개).
+  - `./gradlew bootRun`: local 프로필, 포트 8080으로 떴다. 시드 계정은 이미 있어서 `select`만 나왔다. `requester1`의 id는 1이다.
+  - Postman: `POST http://localhost:8080/api/requests`, 헤더 `X-Actor-Id: 1`, 본문 JSON 네 칸. 응답 `201 Created`, 본문의 `requesterId` 1, `status` `DRAFT`, `submittedAt` `null`.
+  - 개발 DB 조회: `expenditure_requests`에 한 줄(`id` 1, `requester_id` 1, 금액 1500000, `DRAFT`).
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 헤더가 없거나 숫자가 아닐 때, 없는 행위자일 때의 HTTP 응답. 500이 될 것으로 예상한다. M2-5에서 정한다.
+  - 금액이 빠지거나 0 이하일 때, 제목·사유가 빠졌을 때의 응답. M2-4에서 다룬다.
+  - REQUESTER 역할이 없는 계정(예: `auditor1`)으로 요청을 만드는 경우. 지금은 역할을 검사하지 않으므로 만들어질 것이다. M5에서 막는다.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 컨트롤러는 HTTP 요청을 받는 입구다. 업무 규칙은 적지 않고 받아서 서비스에 넘긴다.
+  - `@RequestMapping`은 클래스의 공통 주소, `@PostMapping`은 POST 요청을 받는 메서드, `@RequestBody`는 본문 JSON을 DTO로 바꿔 받는다는 표시다. `@ResponseStatus`로 성공 응답 코드를 정한다.
+  - 200은 "잘 처리됐다", 201은 "새로 만들어졌다"이다. 새로 만드는 POST에는 201을 쓴다.
+  - 컨트롤러가 받는 타입은 약속(`CurrentActorProvider`)이다. 컨트롤러 파일에는 `X-Actor-Id`라는 글자가 없다.
+  - `@SpringBootTest`는 서버 전체를 준비한다. 데이터를 스스로 되돌리지 않으므로 `@Transactional`을 직접 붙인다.
+  - MockMvc는 서버를 띄우지 않고 요청을 흉내 낸다. `jsonPath("$.status")`는 응답 JSON의 `status` 칸을 가리킨다.
+  - `"""`로 감싸면 여러 줄 글자를 그대로 적을 수 있다(텍스트 블록).
+  - Postman은 요청을 보내는 쪽(클라이언트)이다. 서버와만 이야기하고 DB는 모른다. Postman, Spring Boot 서버(8080), MySQL 컨테이너(3308)는 따로 도는 프로그램이다.
+  - 테스트는 자동으로 반복해서 지켜 주고, Postman은 진짜 서버의 응답을 한 번 눈으로 본다. 서로를 대신하지 않는다.
+- 문제가 있었다면:
+  - 첫 번째 테스트의 주소를 `/api/requests` 대신 `/api/reqeusts`로 적었다 → `./gradlew test`에서 20개 중 하나가 `AssertionError at ExpenditureRequestControllerTest.java:50`으로 실패했다 → 50번째 줄은 201을 확인하는 줄이고, 같은 서버에 맞는 주소로 보낸 두 번째 테스트는 통과했다. 틀린 쪽은 테스트가 보낸 주소였다 → 주소를 고쳤다 → 다시 실행해 BUILD SUCCESSFUL. 실패했을 때 실제로 온 응답 코드는 보고서에서 확인하지 않았다.
+  - 컨트롤러의 응답 코드를 `HttpStatus.OK`로 적었다. 컴파일과 기존 테스트는 통과했다. 응답 코드를 확인하는 테스트가 아직 없었기 때문이다. 리뷰에서 PLAN 6장의 201과 다르다는 것을 보고 `CREATED`로 고쳤다.
+- 알아 둘 것:
+  - 개발 DB에 Postman으로 만든 요청 한 건(`id` 1)이 남아 있다. 가상 데이터다. M2-2에서 조회 대상으로 쓸 수 있다.
+  - Postman은 구글 계정으로 로그인했다. 로그인하면 저장한 요청이 Postman 서버에 동기화된다. 실제 비밀번호나 토큰은 요청에 적어 두지 않는다.
+  - Postman의 "프로젝트 폴더 연결"(Open Folder)은 하지 않았다. 저장소에 Postman 파일이 섞이지 않게 한다.
+  - 컴파일과 테스트가 통과해도 계획과 다를 수 있다. 확인하는 테스트가 없는 값은 계획의 표와 직접 대조한다.
+- 다음에 할 일: M2-2 — 단건 조회 `GET /api/requests/{id}`와 내 요청 목록 `GET /api/requests/mine`. 서비스에 조회 메서드를 더하는 것부터 한다.
