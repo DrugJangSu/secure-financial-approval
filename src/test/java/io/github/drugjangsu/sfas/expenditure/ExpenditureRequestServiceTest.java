@@ -6,6 +6,7 @@ import io.github.drugjangsu.sfas.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -18,6 +19,8 @@ public class ExpenditureRequestServiceTest {
     @Autowired
     UserRepository userRepository;
 
+    @Autowired
+    TestEntityManager em;
 
     @Test
     void create_savesDraftOwnedByActor() {
@@ -100,5 +103,46 @@ public class ExpenditureRequestServiceTest {
         assertThat(mine.get(0).id()).isEqualTo(second.id());
         assertThat(mine.get(1).id()).isEqualTo(first.id());
         assertThat(mine).extracting(ExpenditureResponse::requesterId).containsOnly(me.getId());
+    }
+
+    @Test
+    void update_changesContentAndKeepsOwnerAndStatus() {
+        // 준비: 요청 하나를 만든다
+        ExpenditureRequestService service =
+                new ExpenditureRequestService(requestRepository, userRepository);
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureResponse created = service.create(actor.getId(), new ExpenditureCreateRequest(
+                "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체"));
+
+        // 실행: 네 칸을 모두 다른 값으로 수정한다
+        service.update(actor.getId(), created.id(), new ExpenditureUpdateRequest(
+                "노트북 수리", ExpenditureCategory.SERVICE, 200_000L, "업무용 노트북 수리"));
+        em.clear();
+
+        // 확인: DB에서 다시 읽는다
+        ExpenditureResponse found = service.get(actor.getId(), created.id());
+
+        // 바뀌어야 하는 것
+        assertThat(found.title()).isEqualTo("노트북 수리");
+        assertThat(found.category()).isEqualTo(ExpenditureCategory.SERVICE);
+        assertThat(found.amount()).isEqualTo(200_000L);
+        assertThat(found.reason()).isEqualTo("업무용 노트북 수리");
+
+        // 바뀌면 안 되는 것
+        assertThat(found.requesterId()).isEqualTo(actor.getId());
+        assertThat(found.status()).isEqualTo(RequestStatus.DRAFT);
+    }
+
+    @Test
+    void update_unknownId_fails() {
+        // 준비: 요청을 만들지 않는다
+        ExpenditureRequestService service =
+                new ExpenditureRequestService(requestRepository, userRepository);
+
+        // 실행과 확인: 없는 요청 id(999999)를 수정하면 예외가 난다
+        assertThatThrownBy(() -> service.update(1L, 999_999L, new ExpenditureUpdateRequest(
+                "노트북 수리", ExpenditureCategory.SERVICE, 200_000L, "업무용 노트북 수리")))
+                .isInstanceOf(RequestNotFoundException.class);
     }
 }

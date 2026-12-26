@@ -47,5 +47,16 @@ public class ExpenditureRequestService {
                 .toList();
     }
 
+    @Transactional
+    public ExpenditureResponse update(Long actorId, Long requestId, ExpenditureUpdateRequest body) {
+        // M5에서 "행위자가 이 요청의 작성자인가" 검사를 여기에 넣는다
+        ExpenditureRequest request = requestRepository.findById(requestId)
+                .orElseThrow(() -> new RequestNotFoundException(requestId));
+
+        request.update(body.title(), body.category(), body.amount(), body.reason());
+        requestRepository.saveAndFlush(request);
+
+        return ExpenditureResponse.from(request);
+    }
 
 }

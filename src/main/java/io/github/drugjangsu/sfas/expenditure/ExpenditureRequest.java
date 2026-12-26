@@ -63,6 +63,14 @@ public class ExpenditureRequest {
         this.status = RequestStatus.DRAFT;
     }
 
+    public void update(String title, ExpenditureCategory category, long amount, String reason) {
+        // M3-1에서 "DRAFT가 아니면 수정할 수 없다" 검사를 여기에 넣는다
+        this.title = title;
+        this.category = category;
+        this.amount = amount;
+        this.reason = reason;
+    }
+
     public Long getId() {
         return id;
     }
