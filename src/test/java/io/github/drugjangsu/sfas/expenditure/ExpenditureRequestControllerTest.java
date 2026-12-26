@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -183,5 +184,99 @@ public class ExpenditureRequestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.requesterId").value(actor.getId().intValue()));
+    }
+    // 아래 테스트들이 함께 쓰는 도우미: actor의 이름으로 생성 요청을 보낸다
+    private ResultActions postAs(User actor, String json) throws Exception {
+        return mockMvc.perform(post("/api/requests")
+                .header("X-Actor-Id", actor.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    @Test
+    void create_amountZero_returns400() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        postAs(actor, """
+                {"title": "노트북 구매", "category": "GOODS", "amount": 0, "reason": "업무용 노트북 교체"}
+                """)
+                .andExpect(status().isBadRequest());
+
+        assertThat(requestRepository.count()).isEqualTo(0L);
+    }
+
+    @Test
+    void create_amountMissing_returns400() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        postAs(actor, """
+                {"title": "노트북 구매", "category": "GOODS", "reason": "업무용 노트북 교체"}
+                """)
+                .andExpect(status().isBadRequest());
+
+        assertThat(requestRepository.count()).isEqualTo(0L);
+    }
+
+    @Test
+    void create_blankTitle_returns400() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        postAs(actor, """
+                {"title": "   ", "category": "GOODS", "amount": 1500000, "reason": "업무용 노트북 교체"}
+                """)
+                .andExpect(status().isBadRequest());
+
+        assertThat(requestRepository.count()).isEqualTo(0L);
+    }
+
+    @Test
+    void create_amountOverMax_returns400() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        // 100억보다 1원 많다
+        postAs(actor, """
+                {"title": "노트북 구매", "category": "GOODS", "amount": 10000000001, "reason": "업무용 노트북 교체"}
+                """)
+                .andExpect(status().isBadRequest());
+
+        assertThat(requestRepository.count()).isEqualTo(0L);
+    }
+
+    @Test
+    void create_amountAtMax_returns201() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        // 정확히 100억은 받아들인다
+        postAs(actor, """
+                {"title": "노트북 구매", "category": "GOODS", "amount": 10000000000, "reason": "업무용 노트북 교체"}
+                """)
+                .andExpect(status().isCreated());
+
+        assertThat(requestRepository.count()).isEqualTo(1L);
+    }
+
+    @Test
+    void update_amountZero_returns400AndKeepsContent() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureRequest saved = requestRepository.save(new ExpenditureRequest(
+                actor, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체"));
+
+        mockMvc.perform(put("/api/requests/{id}", saved.getId())
+                        .header("X-Actor-Id", actor.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "노트북 수리", "category": "SERVICE", "amount": 0, "reason": "업무용 노트북 수리"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        // 거절됐으므로 내용은 수정 전 그대로다
+        assertThat(requestRepository.findById(saved.getId()).orElseThrow().getTitle())
+                .isEqualTo("노트북 구매");
     }
 }

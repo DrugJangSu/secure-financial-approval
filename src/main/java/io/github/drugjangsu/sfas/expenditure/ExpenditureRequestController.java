@@ -2,6 +2,7 @@ package io.github.drugjangsu.sfas.expenditure;
 import io.github.drugjangsu.sfas.actor.CurrentActorProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
 import java.util.List;
 
 @RestController
@@ -18,7 +19,7 @@ public class ExpenditureRequestController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ExpenditureResponse create(@RequestBody ExpenditureCreateRequest body) {
+    public ExpenditureResponse create(@Valid @RequestBody ExpenditureCreateRequest body) {
         Long actorId = currentActorProvider.currentActorId();
         return requestService.create(actorId, body);
     }
@@ -37,7 +38,7 @@ public class ExpenditureRequestController {
 
     @PutMapping("/{id}")
     public ExpenditureResponse update(@PathVariable Long id,
-                                      @RequestBody ExpenditureUpdateRequest body) {
+                                      @Valid @RequestBody ExpenditureUpdateRequest body) {
         Long actorId = currentActorProvider.currentActorId();
         return requestService.update(actorId, id, body);
     }
