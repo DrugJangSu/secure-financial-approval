@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -124,5 +125,64 @@ public class ExpenditureRequestControllerTest {
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].title").value("두 번째 요청"))
                 .andExpect(jsonPath("$[1].title").value("첫 번째 요청"));
+    }
+
+    @Test
+    void update_returns200AndChangedContent() throws Exception {
+        // 준비: 요청 하나를 DB에 넣는다
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureRequest saved = requestRepository.save(new ExpenditureRequest(
+                actor, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체"));
+        String json = """
+                {
+                  "title": "노트북 수리",
+                  "category": "SERVICE",
+                  "amount": 200000,
+                  "reason": "업무용 노트북 수리"
+                }
+                """;
+
+        // 실행과 확인
+        mockMvc.perform(put("/api/requests/{id}", saved.getId())
+                        .header("X-Actor-Id", actor.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(saved.getId().intValue()))
+                .andExpect(jsonPath("$.title").value("노트북 수리"))
+                .andExpect(jsonPath("$.category").value("SERVICE"))
+                .andExpect(jsonPath("$.amount").value(200000))
+                .andExpect(jsonPath("$.reason").value("업무용 노트북 수리"))
+                .andExpect(jsonPath("$.requesterId").value(actor.getId().intValue()))
+                .andExpect(jsonPath("$.status").value("DRAFT"));
+    }
+
+    @Test
+    void update_ignoresStatusAndRequesterIdInBody() throws Exception {
+        // 준비: 본문에 상태와 작성자를 몰래 넣는다
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureRequest saved = requestRepository.save(new ExpenditureRequest(
+                actor, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체"));
+        String json = """
+                {
+                  "title": "노트북 수리",
+                  "category": "SERVICE",
+                  "amount": 200000,
+                  "reason": "업무용 노트북 수리",
+                  "status": "APPROVED",
+                  "requesterId": 999999
+                }
+                """;
+
+        // 실행과 확인: 넣은 값은 무시되고 상태와 작성자는 그대로다
+        mockMvc.perform(put("/api/requests/{id}", saved.getId())
+                        .header("X-Actor-Id", actor.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.requesterId").value(actor.getId().intValue()));
     }
 }

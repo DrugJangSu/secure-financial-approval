@@ -35,4 +35,10 @@ public class ExpenditureRequestController {
         return requestService.get(actorId, id);
     }
 
+    @PutMapping("/{id}")
+    public ExpenditureResponse update(@PathVariable Long id,
+                                      @RequestBody ExpenditureUpdateRequest body) {
+        Long actorId = currentActorProvider.currentActorId();
+        return requestService.update(actorId, id, body);
+    }
 }
