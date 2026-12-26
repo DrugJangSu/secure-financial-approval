@@ -843,3 +843,47 @@
   - 빨간 줄이 뜨면 값을 바꿔 보기 전에 마우스를 올려 설명을 먼저 읽는다.
   - Postman 호출 D의 결과는 M5에서 막은 뒤의 결과와 짝이 된다. 포트폴리오에 "차단을 검증했다"고 적을 수 있는 것은 M5의 테스트가 통과한 뒤다.
 - 다음에 할 일: M2-3 — 수정 API `PUT /api/requests/{id}`. 수정용 입력 DTO와 엔티티의 수정 메서드부터 만든다.
+
+
+
+## 2026-12-26 · M2-3 수정 API
+- 한 일:
+  - 구간 ①: 수정용 입력 DTO `ExpenditureUpdateRequest`(제목, 집행 구분, 금액, 사유)를 만들었다. 엔티티에 `update(title, category, amount, reason)`를 추가했다. 서비스에 `update(actorId, requestId, body)`를 추가했다. 찾고, 엔티티의 `update`를 부르고, `saveAndFlush`로 반영한 뒤 응답을 만든다.
+  - 구간 ②: 컨트롤러에 `PUT /api/requests/{id}`를 추가했다.
+  - 구간 ③: 서버를 켜고 Postman으로 두 번 호출했다.
+  - 생성용 DTO와 칸이 같지만 수정용 DTO를 따로 두었다. 생성과 수정은 다른 행위이고 나중에 한쪽만 달라질 수 있기 때문이다.
+- 확인한 것:
+  - 서비스 테스트 `update_changesContentAndKeepsOwnerAndStatus`: 수정한 뒤 `em.clear()`로 메모리를 비우고 다시 조회하면 네 칸이 새 값이고, 작성자와 상태(`DRAFT`)는 그대로다.
+  - 서비스 테스트 `update_unknownId_fails`: 없는 id(999999)면 `RequestNotFoundException`이 난다.
+  - 컨트롤러 테스트 `update_returns200AndChangedContent`: 200이 오고 네 칸이 보낸 값이며 id, 작성자, 상태는 그대로다.
+  - 컨트롤러 테스트 `update_ignoresStatusAndRequesterIdInBody`: 본문에 `"status": "APPROVED"`, `"requesterId": 999999`를 넣어 보내도 200이 오고 상태는 `DRAFT`, 작성자는 원래 사람이다.
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL이고 보고서가 29 tests, 0 failures다(기존 25개 + 서비스 2개 + 컨트롤러 2개).
+  - Postman A (`X-Actor-Id: 1`, `PUT /api/requests/1`): 네 칸이 보낸 값으로 바뀌었다. `createdAt`은 16:57:31 그대로이고 `updatedAt`만 20:44:55로 바뀌었다.
+  - Postman B (`X-Actor-Id: 2`, 같은 주소): `200 OK`. 제목, 집행 구분, 금액(1), 사유가 `requester2`가 보낸 값으로 바뀌었다. `requesterId`는 1 그대로다.
+  - 서버 로그: 수정 한 번에 `select ... where id=?`와 `update expenditure_requests set ... where id=?`가 나갔다. `update`의 `set` 목록에 `requester_id`와 `created_at`은 없다(`updatable = false`).
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - Postman 호출 A의 응답 코드. 본문만 확인했다. B는 `200 OK`를 직접 봤다.
+  - 금액이 빠지거나 0 이하일 때, 제목·사유가 빠졌을 때의 응답. Postman B에서 금액 1은 그대로 받아들여졌다. M2-4에서 다룬다.
+  - 없는 id를 HTTP로 수정했을 때의 응답. 500이 될 것으로 예상한다. M2-5에서 404로 바꾼다.
+  - DRAFT가 아닌 요청을 수정하는 경우. 제출 기능이 없어 그런 요청을 만들 수 없다. M3에서 막는다.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 지금 열려 있는 구멍 (계획된 상태):
+  - 수정은 행위자를 검사하지 않는다. `update(actorId, ...)`가 `actorId`를 받기만 하고 쓰지 않는다. Postman B에서 `requester2`가 `requester1`의 요청 내용을 바꿨다. M5에서 막는다(R1).
+  - 내용은 남이 바꿨는데 작성자는 원래 사람으로 남고, 누가 바꿨는지는 어디에도 기록되지 않는다. M6의 감사 로그(`REQUEST_UPDATED`)에서 남긴다.
+  - 상태를 검사하지 않는다. M3에서 엔티티의 `update` 안에 "DRAFT가 아니면 거절"을 넣는다(R2, R4).
+  - M2-2의 구멍(남의 요청 조회)도 그대로다.
+- 배운 것:
+  - 엔티티에는 setter를 두지 않고 "수정한다"는 뜻의 메서드 하나를 둔다. 바꿀 수 있는 값은 그 메서드가 받는 인자뿐이다. 상태와 작성자는 인자에 없어서 이 길로는 바꿀 수 없다.
+  - 수정은 "찾는다 → 고친다 → 반영한다" 세 걸음이다.
+  - 수정 시각(`@UpdateTimestamp`)은 DB에 보내는 순간 새 값이 된다. 응답에 새 값을 담으려고 응답을 만들기 전에 `saveAndFlush`로 보냈다.
+  - 수정한 직후 조회하면 JPA가 메모리에 들고 있던 객체를 돌려준다. DB에 반영됐는지 보려면 `em.clear()`로 비우고 다시 읽는다.
+  - GET은 조회, POST는 새로 만들기, PUT은 있는 것을 고치기에 쓴다. PUT 창구는 주소(`@PathVariable`)와 본문(`@RequestBody`)을 함께 받는다.
+  - `DRAFT`는 "초안", 작성 중이라 아직 제출하지 않은 상태다. draw(끌다, 그리다)와 뿌리가 같다.
+  - `updatable = false`가 붙은 칸은 `update` SQL의 `set` 목록에서 빠진다.
+- 문제가 있었다면:
+  - 없다. 이번 단계의 빈칸은 모두 한 번에 맞았고 테스트 실패도 없었다.
+- 알아 둘 것:
+  - 개발 DB의 요청 1번은 Postman B가 바꾼 값("다른 사람이 고친 제목", 금액 1)으로 남아 있다. 가상 데이터다.
+  - 수정의 구멍은 조회의 구멍보다 무겁다. 데이터가 틀려지고 흔적이 남지 않는다.
+- 다음에 할 일: M2-4 — 입력 검증과 400 응답. 생성용·수정용 DTO에 검증 규칙(제목·사유 필수, 금액 1 이상 100억 이하)을 붙이는 것부터 한다. 곁들여 BigDecimal 실험(PLAN 5.4)을 한다.
