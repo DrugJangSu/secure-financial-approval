@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -44,9 +45,9 @@ public class ExpenditureRequestControllerTest {
                 """;
 
         mockMvc.perform(post("/api/requests")
-                .header("X-Actor-Id", actor.getId())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json))
+                        .header("X-Actor-Id", actor.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.requesterId").value(actor.getId().intValue()))
@@ -75,12 +76,53 @@ public class ExpenditureRequestControllerTest {
                 """;
 
         mockMvc.perform(post("/api/requests")
-                .header("X-Actor-Id", actor.getId())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json))
+                        .header("X-Actor-Id", actor.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.requesterId").value(actor.getId().intValue()));
 
+    }
+
+    @Test
+    void get_returns200AndRequest() throws Exception {
+        // 준비: 요청 하나를 DB에 넣는다
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureRequest saved = requestRepository.save(new ExpenditureRequest(
+                actor, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체"));
+
+        // 실행과 확인
+        mockMvc.perform(get("/api/requests/{id}", saved.getId())
+                        .header("X-Actor-Id", actor.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(saved.getId().intValue()))
+                .andExpect(jsonPath("$.requesterId").value(actor.getId().intValue()))
+                .andExpect(jsonPath("$.title").value("노트북 구매"))
+                .andExpect(jsonPath("$.status").value("DRAFT"));
+    }
+
+    @Test
+    void listMine_returns200AndOnlyOwnRequestsNewestFirst() throws Exception {
+        // 준비: 내가 두 건, 다른 사람이 한 건
+        User me = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        User other = userRepository.save(
+                new User("requester2", "not-a-real-hash", "요청자2"));
+        requestRepository.save(new ExpenditureRequest(
+                me, "첫 번째 요청", ExpenditureCategory.GOODS, 10_000L, "사유 1"));
+        requestRepository.save(new ExpenditureRequest(
+                me, "두 번째 요청", ExpenditureCategory.SERVICE, 20_000L, "사유 2"));
+        requestRepository.save(new ExpenditureRequest(
+                other, "다른 사람의 요청", ExpenditureCategory.ETC, 30_000L, "사유 3"));
+
+        // 실행과 확인: 내 id로 목록을 부른다
+        mockMvc.perform(get("/api/requests/mine")
+                        .header("X-Actor-Id", me.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].title").value("두 번째 요청"))
+                .andExpect(jsonPath("$[1].title").value("첫 번째 요청"));
     }
 }
