@@ -786,3 +786,60 @@
   - Postman의 "프로젝트 폴더 연결"(Open Folder)은 하지 않았다. 저장소에 Postman 파일이 섞이지 않게 한다.
   - 컴파일과 테스트가 통과해도 계획과 다를 수 있다. 확인하는 테스트가 없는 값은 계획의 표와 직접 대조한다.
 - 다음에 할 일: M2-2 — 단건 조회 `GET /api/requests/{id}`와 내 요청 목록 `GET /api/requests/mine`. 서비스에 조회 메서드를 더하는 것부터 한다.
+
+
+
+## 2026-12-26 · M2-2 단건 조회와 내 요청 목록
+- 한 일:
+  - 구간 ①: 저장소에 `findByRequesterIdOrderByIdDesc`를 추가했다. 전용 예외 `RequestNotFoundException`(`RuntimeException`을 상속)을 만들었다. 서비스에 `get(actorId, requestId)`와 `listMine(actorId)`를 추가했다. 둘 다 `@Transactional(readOnly = true)`다.
+  - 구간 ②: 컨트롤러에 `GET /api/requests/mine`과 `GET /api/requests/{id}`를 추가했다.
+  - 구간 ③: 서버를 켜고 Postman으로 네 번 호출했다.
+  - 없는 요청을 조회하면 `RequestNotFoundException`을 던지기로 했다. "없는 행위자"와 달리 이 경우는 끝까지 남고, M2-5에서 404로 연결할 때 다른 예외와 구분해야 하기 때문이다.
+- 확인한 것:
+  - 서비스 테스트 `get_returnsRequest`: 만든 요청을 id로 조회하면 id, 작성자, 제목, 상태가 같다.
+  - 서비스 테스트 `get_unknown_fails`: 없는 id(999999)면 `RequestNotFoundException`이 난다.
+  - 서비스 테스트 `listMine_returnsOnlyOwnRequestNewestFirst`: 내가 두 건, 다른 사람이 한 건을 만들었을 때 내 목록은 2건이고, 나중에 만든 것이 앞이고, 모든 건의 작성자가 나다.
+  - 컨트롤러 테스트 `get_returns200AndRequest`: 200이 오고 id, 작성자, 제목, 상태 `DRAFT`가 맞다.
+  - 컨트롤러 테스트 `listMine_returns200AndOnlyOwnRequestsNewestFirst`: 200이 오고 목록이 2건이며 앞이 "두 번째 요청", 그다음이 "첫 번째 요청"이다. `/mine`이 `/{id}`에 잡히지 않고 목록으로 간다.
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL이고 보고서가 25 tests, 0 failures다(기존 20개 + 서비스 3개 + 컨트롤러 2개).
+  - Postman (개발 DB에는 `requester1`이 만든 요청 한 건, id 1이 있다):
+    - A. `X-Actor-Id: 1`, `GET /api/requests/1` → 그 요청 한 건.
+    - B. `X-Actor-Id: 1`, `GET /api/requests/mine` → 그 요청이 든 목록.
+    - C. `X-Actor-Id: 2`, `GET /api/requests/mine` → 빈 목록 `[]`.
+    - D. `X-Actor-Id: 2`, `GET /api/requests/1` → `200 OK`와 `requester1`의 요청 본문 전체.
+  - 서버를 껐다 켠 뒤에도 낮에 만든 요청(`createdAt` 16:57:31)이 그대로 조회됐다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - Postman 호출 A, B, C의 응답 코드. 본문만 확인했다. 응답 코드는 D를 다시 보내서 본 `200 OK`만 직접 확인했다.
+  - 없는 id를 HTTP로 조회했을 때의 응답. 500이 될 것으로 예상한다. M2-5에서 404로 바꾼다.
+  - 단건 조회 응답에 결재 결과를 포함하는 것(PLAN 6.1). 결재 기능이 아직 없다. M3 이후에 붙인다.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 지금 열려 있는 구멍 (계획된 상태, M5에서 막는다):
+  - 단건 조회는 행위자를 검사하지 않는다. `get(actorId, requestId)`가 `actorId`를 받기만 하고 쓰지 않는다. Postman 호출 D에서 `requester2`가 `requester1`의 요청을 제목·금액·사유까지 모두 봤다.
+  - 목록(`/mine`)에서는 남의 요청이 보이지 않지만, 주소에 id를 직접 적으면 보인다. 요청 id는 1부터 차례로 붙는다.
+  - 헤더에 적힌 숫자를 그대로 믿으므로 누구든 다른 사람의 id를 적어 보낼 수 있다(M4에서 바꾼다).
+  - M5에서 막은 뒤에는 같은 호출 D가 404가 되어야 한다(D7 추천안 기준, 미결정). 필수 시나리오 4번이다.
+- 배운 것:
+  - 컨트롤러는 요청을 받고, 서비스는 규칙대로 처리하고, 저장소는 DB에서 꺼내고 넣는다. 나눠 두면 고칠 곳이 한 곳이고 층마다 따로 테스트할 수 있다.
+  - Spring Data는 메서드 이름을 끊어 읽어 조회 SQL을 만든다. `findBy` + `RequesterId` + `OrderByIdDesc`.
+  - `stream().map(...).toList()`는 목록의 항목을 하나씩 다른 모양으로 바꿔 새 목록을 만든다. 셋 다 Java가 주는 메서드이고, 괄호 안의 변환(`ExpenditureResponse::from`)만 직접 만든 것이다.
+  - 예외를 던지면 하던 일을 멈추고 부른 쪽에 알린다. `findById`는 있을 수도 없을 수도 있는 상자(`Optional`)를 돌려주고, `orElseThrow`는 비어 있으면 예외를 던진다.
+  - `assertThat(...)`은 값을 들고만 있고, 뒤에 붙는 `.isEqualTo(...)` 같은 검사가 실제로 비교한다. 틀리면 `true`/`false`를 돌려주는 것이 아니라 예외를 던져 테스트를 멈춘다.
+  - `@GetMapping`의 주소는 클래스의 공통 주소 뒤에 붙는다. 주소 안의 `{id}`는 `@PathVariable`로 받는다. 글자가 정확히 일치하는 주소(`/mine`)가 `{id}`보다 먼저 선택된다.
+  - 값은 세 곳으로 실려 온다: 주소(`@PathVariable`), 본문(`@RequestBody`), 헤더.
+  - 타입(`Long`, `List<...>`)은 선언할 때 쓰고, 메서드를 부를 때 괄호 안에는 값(변수 이름)을 넣는다.
+  - 목록의 자리는 0부터 센다. `[0]`이 맨 앞이다.
+  - 여러 줄에 걸친 한 문장은 세미콜론이 맨 끝에 하나만 있다.
+  - 테스트용 도구(`MockMvc` 등)는 `src/test`에서만 쓸 수 있다. `src/main`의 파일에서 가져오면 컴파일되지 않는다.
+  - JSON에서 중괄호 `{ }`는 한 건, 대괄호 `[ ]`는 목록이다. 결과가 없으면 오류가 아니라 200과 빈 목록 `[]`이 온다.
+- 문제가 있었다면:
+  - 서비스 테스트의 기대값을 `hasSize(3)`으로, 순서를 `first`가 앞으로 적었다 → `./gradlew test`에서 23개 중 하나가 `AssertionError at ExpenditureRequestServiceTest.java:99`로 실패했다 → 만든 요청은 세 건이지만 그중 한 건은 다른 사람의 것이라 내 목록은 2건이어야 하고, 정렬이 id 내림차순이라 나중에 만든 것이 앞이어야 했다. 서비스는 맞게 돌려줬고 틀린 쪽은 테스트의 기대값이었다 → `hasSize(2)`, `second`가 앞으로 고쳤다 → 다시 실행해 BUILD SUCCESSFUL.
+  - 컨트롤러의 단건 조회에서 `requestService.listMine(actorId, id)`를 불러 빨간 줄이 떴다. 인자를 하나만 받는 메서드에 둘을 넘긴 것이었다. `get(actorId, id)`로 고쳤다.
+  - 테스트용 import(`MockMvcRequestBuilders.get`)와 테스트 메서드를 테스트 파일이 아니라 컨트롤러 파일에 넣으려 했다. 리뷰에서 테스트 파일로 옮겼다.
+  - 컨트롤러 테스트의 빈칸에 값이 밀려 들어갔고(`value(me)`, `value(2)`), 문장 중간에 세미콜론이 들어갔다. 실행 전 리뷰에서 고쳤다.
+- 알아 둘 것:
+  - 테스트의 기대값은 "코드가 돌려준 값"이 아니라 "돌려줘야 할 값"으로 적는다. 준비 단계에서 누가 무엇을 만들었는지 세어 보고 적는다.
+  - 테스트 제목 "첫 번째 요청", "두 번째 요청"은 만든 순서이고, 목록에서의 자리는 반대다(최근 것이 앞).
+  - 빨간 줄이 뜨면 값을 바꿔 보기 전에 마우스를 올려 설명을 먼저 읽는다.
+  - Postman 호출 D의 결과는 M5에서 막은 뒤의 결과와 짝이 된다. 포트폴리오에 "차단을 검증했다"고 적을 수 있는 것은 M5의 테스트가 통과한 뒤다.
+- 다음에 할 일: M2-3 — 수정 API `PUT /api/requests/{id}`. 수정용 입력 DTO와 엔티티의 수정 메서드부터 만든다.
