@@ -709,3 +709,39 @@
   - `ExpenditureCreateRequest`의 `Request`는 "HTTP 요청으로 들어온 데이터"라는 뜻이고, `ExpenditureRequest`의 `Request`는 "집행 요청"이라는 업무 용어다. 앞의 것은 DTO, 뒤의 것은 엔티티다.
   - PLAN.md 0장 기록 표의 D10 "선택 이유" 칸은 아직 비어 있다. 직접 쓴다.
 - 다음에 할 일: M2-1 구간 ③ — "현재 행위자" 부품을 만든다. `X-Actor-Id` 헤더에서 행위자 id를 읽는 일을 한 클래스에만 둔다. 컨트롤러는 이 부품에게만 묻는다.
+
+
+
+## 2026-12-26 · M2-1 구간 ③ "현재 행위자" 부품
+- 한 일:
+  - `actor` 패키지(main)를 만들고 인터페이스 `CurrentActorProvider`를 두었다. 메서드는 `Long currentActorId()` 하나다.
+  - 구현 `HeaderCurrentActorProvider`를 만들었다. 요청 헤더 `X-Actor-Id`를 읽어 숫자로 바꿔 돌려준다. `@Component`와 `@Profile({"local", "test"})`를 붙였다.
+  - 헤더가 없으면 `IllegalArgumentException`을 던진다. 숫자가 아니면 `Long.parseLong`이 `NumberFormatException`을 던진다.
+  - `HeaderCurrentActorProviderTest`에 테스트 세 개를 썼다.
+- 확인한 것:
+  - `currentActorId_readsHeader`: 헤더에 `"7"`이 있으면 `7L`을 돌려준다.
+  - `currentActorId_missingHeader_fails`: 헤더가 없으면 `IllegalArgumentException`이 난다.
+  - `currentActorId_notANumber_fails`: 헤더가 `"abc"`면 `NumberFormatException`이 난다.
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL이고 보고서가 18 tests, 0 failures다(기존 15개 + 3개).
+  - 부품을 추가한 뒤에도 서버 전체를 띄우는 테스트(`contextLoads`)가 통과했다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - Spring이 넣어 주는 진짜 요청에서 헤더를 읽는 경우. 테스트에서는 가짜 요청(`MockHttpServletRequest`)을 직접 넣었다. 구간 ④에서 컨트롤러를 붙이면 확인된다.
+  - local과 test가 아닌 프로필에서 이 부품이 만들어지지 않는다는 것. 그런 프로필이 아직 없다.
+  - 헤더가 없거나 잘못됐을 때의 HTTP 응답. 지금은 500이 될 것으로 예상한다. M2-5에서 정한다.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 프로필은 실행 환경에 붙이는 이름이다. 이 프로젝트에는 local(서버를 켤 때)과 test(테스트를 돌릴 때)가 있다. 설정 파일의 `on-profile`과 클래스의 `@Profile` 두 곳에서 쓴다.
+  - 인터페이스는 메서드의 이름과 모양만 적은 약속이다. 컨트롤러가 약속의 이름만 알면, M4에서 구현을 바꿔도 컨트롤러는 그대로다.
+  - `extends`는 물려받는 것이고 `implements`는 약속을 지키는 것이다. 클래스가 인터페이스를 따를 때는 `implements`, 인터페이스가 인터페이스를 넓힐 때는 `extends`를 쓴다(저장소가 `JpaRepository`를 `extends`한 것).
+  - `@Override`는 Spring이 아니라 Java의 표시다. 실행에는 영향이 없고, 위에 그 이름의 메서드가 정말 있는지 컴파일할 때 검사한다.
+  - `HttpServletRequest`는 들어온 HTTP 요청 하나를 나타낸다. 헤더는 요청에 함께 실려 오는 부가 정보이고 값은 항상 글자다.
+  - `NumberFormatException`은 `IllegalArgumentException`의 한 종류다.
+  - 필요한 것을 생성자로 받게 만들면 테스트에서 가짜를 넣을 수 있다. DB나 Spring이 필요 없는 테스트는 `@DataJpaTest` 없이 쓴다.
+  - IntelliJ의 노란색은 오류가 아니라 제안이다. 빨간색이 컴파일 오류다.
+- 문제가 있었다면:
+  - 없다. 리뷰에서 오류 메시지의 띄어쓰기 한 칸을 고쳤다(`X-Actor-Id헤더가` → `X-Actor-Id 헤더가`). 처음 커밋하려 할 때 `grep`으로 반영되지 않은 것을 확인하고 고친 뒤 커밋했다.
+- 알아 둘 것:
+  - 헤더에 적힌 숫자를 그대로 믿는 방식이라, 누구든 남의 id를 적어 보낼 수 있다. M2~M3 동안의 임시 방식이고 M4에서 지운다(PLAN 6.5, M4-6).
+  - M4에서는 `CurrentActorProvider`의 구현을 "로그인 정보에서 읽기"로 바꾸고 `HeaderCurrentActorProvider`를 삭제한다.
+- 다음에 할 일: M2-1 구간 ④ — 컨트롤러 `POST /api/requests`를 만든다. "현재 행위자" 부품에게 id를 묻고 서비스의 `create`를 부른다. MockMvc 테스트를 쓰고 Postman으로 한 번 호출한다.
