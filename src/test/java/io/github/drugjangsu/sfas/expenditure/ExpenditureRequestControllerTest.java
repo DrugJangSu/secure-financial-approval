@@ -293,4 +293,45 @@ public class ExpenditureRequestControllerTest {
 
         assertThat(requestRepository.count()).isEqualTo(0L);
     }
+
+    @Test
+    void create_amountNegative_returns400() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        postAs(actor, """
+            {"title": "노트북 구매", "category": "GOODS", "amount": -1, "reason": "업무용 노트북 교체"}
+            """)
+                .andExpect(status().isBadRequest());
+
+        assertThat(requestRepository.count()).isEqualTo(0L);
+    }
+
+    @Test
+    void create_reasonMissing_returns400() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        // 사유 칸이 아예 없다
+        postAs(actor, """
+            {"title": "노트북 구매", "category": "GOODS", "amount": 1500000}
+            """)
+                .andExpect(status().isBadRequest());
+
+        assertThat(requestRepository.count()).isEqualTo(0L);
+    }
+
+    @Test
+    void create_amountAtMin_returns201() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        // 정확히 1원은 받아들인다
+        postAs(actor, """
+            {"title": "노트북 구매", "category": "GOODS", "amount": 1, "reason": "업무용 노트북 교체"}
+            """)
+                .andExpect(status().isCreated());
+
+        assertThat(requestRepository.count()).isEqualTo(1L);
+    }
 }
