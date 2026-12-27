@@ -87,6 +87,23 @@ public class ExpenditureRequestControllerTest {
     }
 
     @Test
+    void update_notFound_returns404() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        mockMvc.perform(put("/api/requests/999999")
+                        .header("X-Actor-Id", actor.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {"title": "노트북 수리", "category": "SERVICE", "amount": 200000, "reason": "업무용 노트북 수리"}
+                            """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("REQUEST_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("요청을 찾을 수 없습니다"));
+    }
+
+
+    @Test
     void get_returns200AndRequest() throws Exception {
         // 준비: 요청 하나를 DB에 넣는다
         User actor = userRepository.save(
@@ -102,6 +119,18 @@ public class ExpenditureRequestControllerTest {
                 .andExpect(jsonPath("$.requesterId").value(actor.getId().intValue()))
                 .andExpect(jsonPath("$.title").value("노트북 구매"))
                 .andExpect(jsonPath("$.status").value("DRAFT"));
+    }
+
+    @Test
+    void get_notFound_returns404() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        mockMvc.perform(get("/api/requests/999999")
+                        .header("X-Actor-Id", actor.getId()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("REQUEST_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("요청을 찾을 수 없습니다"));
     }
 
     @Test
