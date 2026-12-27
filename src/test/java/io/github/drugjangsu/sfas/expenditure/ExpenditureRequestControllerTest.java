@@ -228,9 +228,10 @@ public class ExpenditureRequestControllerTest {
                 new User("requester1", "not-a-real-hash", "요청자1"));
 
         postAs(actor, """
-                {"title": "노트북 구매", "category": "GOODS", "amount": 0, "reason": "업무용 노트북 교체"}
-                """)
-                .andExpect(status().isBadRequest());
+        {"title": "노트북 구매", "category": "GOODS", "amount": 0, "reason": "업무용 노트북 교체"}
+        """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         assertThat(requestRepository.count()).isEqualTo(0L);
     }
@@ -243,7 +244,8 @@ public class ExpenditureRequestControllerTest {
         postAs(actor, """
                 {"title": "노트북 구매", "category": "GOODS", "reason": "업무용 노트북 교체"}
                 """)
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         assertThat(requestRepository.count()).isEqualTo(0L);
     }
@@ -256,7 +258,8 @@ public class ExpenditureRequestControllerTest {
         postAs(actor, """
                 {"title": "   ", "category": "GOODS", "amount": 1500000, "reason": "업무용 노트북 교체"}
                 """)
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         assertThat(requestRepository.count()).isEqualTo(0L);
     }
@@ -270,7 +273,8 @@ public class ExpenditureRequestControllerTest {
         postAs(actor, """
                 {"title": "노트북 구매", "category": "GOODS", "amount": 10000000001, "reason": "업무용 노트북 교체"}
                 """)
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         assertThat(requestRepository.count()).isEqualTo(0L);
     }
@@ -302,7 +306,8 @@ public class ExpenditureRequestControllerTest {
                         .content("""
                                 {"title": "노트북 수리", "category": "SERVICE", "amount": 0, "reason": "업무용 노트북 수리"}
                                 """))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         // 거절됐으므로 내용은 수정 전 그대로다
         assertThat(requestRepository.findById(saved.getId()).orElseThrow().getTitle())
@@ -318,7 +323,8 @@ public class ExpenditureRequestControllerTest {
         postAs(actor, """
             {"title": "노트북 구매", "category": "GOODS", "amount": 1500000.9, "reason": "업무용 노트북 교체"}
             """)
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
 
         assertThat(requestRepository.count()).isEqualTo(0L);
     }
@@ -331,7 +337,8 @@ public class ExpenditureRequestControllerTest {
         postAs(actor, """
             {"title": "노트북 구매", "category": "GOODS", "amount": -1, "reason": "업무용 노트북 교체"}
             """)
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         assertThat(requestRepository.count()).isEqualTo(0L);
     }
@@ -345,7 +352,8 @@ public class ExpenditureRequestControllerTest {
         postAs(actor, """
             {"title": "노트북 구매", "category": "GOODS", "amount": 1500000}
             """)
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         assertThat(requestRepository.count()).isEqualTo(0L);
     }
