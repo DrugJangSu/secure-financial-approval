@@ -1086,12 +1086,12 @@
   - 없는 id 수정도 404이고 `code`와 `message`가 같다.
   - 전체 `./gradlew test`의 보고서가 45 tests, 0 failures다(기존 43개 + 2개). `ExpenditureRequestControllerTest`는 18개다.
   - 커밋 전 `git status`에 테스트 파일 수정 하나와 새 폴더 `error/`만 나왔다. `git --no-pager diff --cached --stat`이 3 files changed, 50 insertions(+)였고 삭제된 줄은 없었다.
+  - 커밋과 push 때 훅이 `Secret check passed.`를 출력했다. (구간 ② 기록 때 터미널 출력으로 확인해 옮겨 적었다.)
 - 확인하지 않은 것:
   - 실제 서버(Postman)에서의 404 응답. 자동화 테스트로만 확인했다. 구간 ③의 가-2, 가-3을 다시 보내 전과 후를 비교하는 일이 남았다.
   - 예외를 받아 처리한 뒤에도 서버 로그에 요청 id가 남는지. 구간 ③에서는 `ERROR`와 함께 찍혔다.
   - 400과 500의 응답 본문. 아직 스프링의 기본 모양(`timestamp`, `status`, `error`, `path`)이다.
   - 임시 헤더 문제 셋이 지금도 500인지. 바꾼 것이 없어 그대로일 것으로 예상하지만 다시 보내지 않았다.
-  - 커밋과 push 때 훅의 출력. 기록해 두지 않았다.
   - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
 - 배운 것:
   - 서비스가 던진 예외는 컨트롤러를 지나 위로 올라간다. 받는 곳이 없으면 실제 서버는 500으로 답한다.
@@ -1111,3 +1111,44 @@
   - `update_notFound_returns404`는 파일에서 생성 테스트와 조회 테스트 사이에 있다. 수정 테스트 쪽으로 옮기는 것은 하지 않았다.
   - 응답 코드만 보는 테스트였다면 `code`를 `DRAFT`로 적은 실수가 드러나지 않았을 것이다. `code` 확인 줄이 실제로 걸러 냈다.
 - 다음에 할 일: M2-5 구간 ②. `create_amountZero_returns400`에 `code`가 `VALIDATION_FAILED`라는 확인 줄을 먼저 넣고 실행해 실패하는 것을 본다. 그다음 `GlobalExceptionHandler`에 검증 실패를 받는 메서드를 더한다.
+
+## 2026-12-27 · M2-5 구간 ② 400을 검증 실패와 변환 실패로 나누기
+- 한 일:
+  - `create_amountZero_returns400`에 `code`가 `VALIDATION_FAILED`라는 확인 줄을 먼저 넣고 실행해 실패하는 것을 보았다.
+  - `GlobalExceptionHandler`에 `handleValidationFailed`를 넣었다. `MethodArgumentNotValidException`을 받아 400과 `VALIDATION_FAILED`로 답한다. `message`는 고정 문구 `입력값이 올바르지 않습니다`다.
+  - 400을 기대하는 나머지 테스트 일곱 개에 `code` 확인 줄을 넣었다. 검증 단계에서 거절되는 여섯 개(금액 누락, 제목 공백, 100억 초과, 수정의 금액 0, 음수 금액, 사유 누락)는 `VALIDATION_FAILED`, 변환 단계에서 거절되는 소수 금액은 `MALFORMED_REQUEST`다.
+  - 소수 금액 테스트가 실패하는 것을 본 뒤 `handleMalformedRequest`를 넣었다. `HttpMessageNotReadableException`을 받아 400과 `MALFORMED_REQUEST`로 답한다. `message`는 고정 문구 `요청 본문을 읽을 수 없습니다`다.
+  - 두 파일을 한 커밋(`f54cc53`)에 넣었다. 테스트는 새로 만들지 않았고 기존 테스트 여덟 개에 확인 줄을 보탰다.
+- 확인한 것:
+  - `handleValidationFailed`를 넣기 전: 18 tests completed, 1 failed. `create_amountZero_returns400`이 `AssertionError at ExpenditureRequestControllerTest.java:234`였고 그 아래에 `Caused by: java.lang.IllegalArgumentException`이 찍혔다. 233번 줄(`status().isBadRequest()`)은 통과했다.
+  - 넣은 뒤: BUILD SUCCESSFUL. 금액 0원이 400이고 `code`가 `VALIDATION_FAILED`다.
+  - 검증 단계 여섯 개에 확인 줄을 넣고 실행하니 여섯 개 모두 통과했다. 금액 누락, 제목 공백, 100억 초과, 수정의 금액 0, 음수 금액, 사유 누락이 실제로 검증 규칙 때문에 거절된다. 구간 ⑤(M2-4)에서 "400의 이유를 확인하지 않았다"로 남긴 항목이 음수 금액과 사유 누락에 대해 닫혔다. 다만 어느 칸의 어느 규칙인지까지는 구분하지 않는다(Q-A).
+  - `handleMalformedRequest`를 넣기 전: 18 tests completed, 1 failed. `create_amountWithDecimal_returns400`이 `AssertionError at ExpenditureRequestControllerTest.java:327`이었다. 326번 줄은 통과했다.
+  - 넣은 뒤: BUILD SUCCESSFUL. 소수 금액이 400이고 `code`가 `MALFORMED_REQUEST`다. 변환 단계에서 올라오는 예외가 `HttpMessageNotReadableException`이라는 예상이 이 통과로 확인됐다.
+  - 전체 `./gradlew test`가 BUILD SUCCESSFUL이었다.
+  - 커밋 전 `git status`에 수정된 파일 둘만 나왔다. `git --no-pager diff --stat`이 2 files changed, 32 insertions(+), 10 deletions(-)였다. 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+- 확인하지 않은 것:
+  - 전체 테스트의 개수. 보고서를 열지 않았다. 테스트를 새로 만들지 않았으므로 45개일 것으로 예상한다.
+  - 실패했을 때 보고서에 찍힌 문장. 터미널의 예외 이름과 줄 번호까지만 보았다. 본문이 비어 있어서 실패했다는 것은 그것으로 짐작한 것이다.
+  - 400 응답의 `message`. 테스트는 `code`만 확인한다.
+  - 깨진 JSON, 없는 집행 구분(`"FOO"`), 글자 금액(`"abc"`), 본문 없음이 `MALFORMED_REQUEST`인지. 소수 금액 하나만 확인했다.
+  - 주소의 글자 id(`GET /api/requests/abc`)와 405의 본문. 아직 스프링의 기본 모양일 것이다.
+  - 예외를 직접 받게 된 뒤에도 서버 로그에 거절 이유(칸 이름, 거절된 값)가 남는지. M2-4 구간 ③에서는 `WARN` 한 줄로 찍혔다.
+  - 실제 서버(Postman)에서의 400 응답.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 요청 본문이 거치는 두 단계(변환, 검증)가 예외도 둘로 나눈다. 변환에서 막히면 `HttpMessageNotReadableException`, 검증에서 막히면 `MethodArgumentNotValidException`이다.
+  - `@ExceptionHandler` 안의 예외 이름과 메서드의 매개변수 타입은 같아야 한다.
+  - 같은 예외를 받겠다는 메서드가 둘이면 서버가 시작하지 못한다. 어느 쪽에 보낼지 정할 수 없기 때문이다.
+  - 테스트가 한두 개가 아니라 전부 한꺼번에 실패하면 테스트가 틀린 것이 아니라 서버가 뜨지 못한 것이다. 맨 위 테스트의 `Caused by` 맨 아래 줄부터 본다.
+  - `code` 확인 줄은 "거절됐다"에 더해 "어떤 이유로 거절됐다"를 확인한다. 응답 코드만 보면 엉뚱한 이유로 거절돼도 통과한다.
+  - 오류 응답용 클래스와 전역 예외 처리 클래스는 Spring으로 API를 만들 때 흔히 쓰는 틀이다. 문제를 한 문장으로 적으면("없는 id인데 500이 나온다, 404로 답하고 싶다") 찾을 수 있다.
+- 문제가 있었다면:
+  - `handleValidationFailed`의 `@ExceptionHandler`를 `(.class)`로 비워 두었다 → 받을 예외의 이름이 빠진 것이다 → 리뷰에서 `MethodArgumentNotValidException`을 넣었다. 틀린 상태로는 실행하지 않았다 → 18개가 통과했다.
+  - 소수 금액 테스트에도 `VALIDATION_FAILED`를 넣었다 → 소수 금액은 검증이 아니라 변환 단계에서 거절된다 → 리뷰에서 `MALFORMED_REQUEST`로 바꿨다. 틀린 상태로는 실행하지 않았다 → 바꾼 뒤 예상대로 이 테스트 하나만 실패했고, 처리 메서드를 넣은 뒤 통과했다.
+  - `handleMalformedRequest`의 `@ExceptionHandler`에 `MethodArgumentNotValidException`을 적었다(매개변수는 `HttpMessageNotReadableException`) → 18 tests completed, 18 failed. 맨 위 테스트의 `Caused by` 맨 아래가 `IllegalStateException at ExceptionHandlerMethodResolver.java:148`이었고 그 위에 `BeanCreationException`이 있었다. 같은 예외를 받는 메서드가 둘이 되어 서버가 시작하지 못한 것으로 판단했다. 보고서의 문장은 읽지 않았다 → `HttpMessageNotReadableException`으로 고쳤다 → 18개가 통과했다.
+- 알아 둘 것:
+  - 오류 응답의 `message`는 세 가지 모두 고정 문구다. 예외 객체 `e`의 문장은 응답에 쓰지 않는다. `HttpMessageNotReadableException`의 문장에는 DTO의 클래스 이름 같은 내부 정보가 들어 있다.
+  - `create_amountZero_returns400`의 JSON 줄 들여쓰기가 다른 테스트와 다르다. 보내는 내용은 같다.
+  - 전부 실패하는 모양은 M2-4 구간 ④에서 설정값에 `;`를 붙였을 때와 같다. 그때는 설정, 이번에는 예외 처리 메서드가 원인이었다.
+- 다음에 할 일: M2-5 구간 ③. 먼저 깨진 JSON(`{"title":`)과 없는 집행 구분(`"FOO"`)을 보내면 400과 `MALFORMED_REQUEST`라는 테스트 두 개를 쓴다. 처음부터 통과할 것으로 예상한다. 그다음 "그 밖의 예외 → 500과 `INTERNAL_ERROR`"로 간다.
