@@ -1068,3 +1068,46 @@
   - 틀린 테스트도 통과할 수 있다. 400을 기대하는 테스트는 보내는 본문을 한 글자씩 대조한다.
   - M2-5에서 오류 응답에 이유를 담으면, 테스트가 응답 코드와 함께 이유도 확인할 수 있다. 그때 이 구간의 테스트에 확인 줄을 보탤지 정한다.
 - 다음에 할 일: M2-5(공통 오류 응답)를 시작하기 전에 프로젝트 문서 `preview-m2-5-m3.md`의 A5(Q-A ~ Q-D)를 읽는다. M2-5의 첫 동작은 그 네 질문의 답을 정하는 것이다.
+
+## 2026-12-27 · M2-5 구간 ① 없는 요청은 404, 공통 오류 응답의 첫 모양
+- 한 일:
+  - M2-5를 시작하며 네 가지를 정했다.
+    - Q-A: 오류 응답은 `code`와 `message`만 담는다. 틀린 칸의 목록은 담지 않는다. 나중에 더해도 기존 응답이 깨지지 않는다.
+    - Q-B: 임시 헤더 `X-Actor-Id`의 문제 셋(헤더 없음, 숫자가 아닌 값, 없는 사용자)은 따로 처리하지 않고 500에 맡긴다. 임시 헤더는 M4에서 사라진다. `IllegalArgumentException`을 통째로 400으로 묶지 않는다.
+    - Q-C: 404의 `message`는 고정 문구다. 요청 id는 응답에 넣지 않는다.
+    - Q-D: `code`는 `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `REQUEST_NOT_FOUND`, `INTERNAL_ERROR` 네 개로 한다. 400을 검증 규칙 위반과 본문을 읽지 못한 경우로 나눈다.
+  - `ExpenditureRequestControllerTest`에 `get_notFound_returns404`를 먼저 썼다. 서버 코드를 고치기 전에 실행해 실패하는 것을 보았다.
+  - `error` 패키지를 만들고 `ErrorResponse`(record, 칸은 `code`와 `message`)와 `GlobalExceptionHandler`를 넣었다. `GlobalExceptionHandler`는 `RequestNotFoundException`을 받아 404와 `ErrorResponse`로 답한다.
+  - `update_notFound_returns404`를 추가했다. 본문은 네 칸 모두 정상 값이다.
+  - 세 파일을 한 커밋(`ff32a39`)에 넣었다. 서비스, 컨트롤러, `RequestNotFoundException`은 바꾸지 않았다.
+- 확인한 것:
+  - 고치기 전: `./gradlew test --tests "*ExpenditureRequestControllerTest"`가 17 tests completed, 1 failed였다. 실패한 것은 새 테스트 하나였고, `ServletException at ExpenditureRequestControllerTest.java:112`와 `Caused by: ...RequestNotFoundException`이 찍혔다. 112번 줄은 `mockMvc.perform(...)`이다.
+  - `GlobalExceptionHandler`를 넣은 뒤: 같은 명령이 BUILD SUCCESSFUL이었다. 없는 id(999999) 조회가 404이고 본문의 `code`가 `REQUEST_NOT_FOUND`, `message`가 `요청을 찾을 수 없습니다`다.
+  - 없는 id 수정도 404이고 `code`와 `message`가 같다.
+  - 전체 `./gradlew test`의 보고서가 45 tests, 0 failures다(기존 43개 + 2개). `ExpenditureRequestControllerTest`는 18개다.
+  - 커밋 전 `git status`에 테스트 파일 수정 하나와 새 폴더 `error/`만 나왔다. `git --no-pager diff --cached --stat`이 3 files changed, 50 insertions(+)였고 삭제된 줄은 없었다.
+- 확인하지 않은 것:
+  - 실제 서버(Postman)에서의 404 응답. 자동화 테스트로만 확인했다. 구간 ③의 가-2, 가-3을 다시 보내 전과 후를 비교하는 일이 남았다.
+  - 예외를 받아 처리한 뒤에도 서버 로그에 요청 id가 남는지. 구간 ③에서는 `ERROR`와 함께 찍혔다.
+  - 400과 500의 응답 본문. 아직 스프링의 기본 모양(`timestamp`, `status`, `error`, `path`)이다.
+  - 임시 헤더 문제 셋이 지금도 500인지. 바꾼 것이 없어 그대로일 것으로 예상하지만 다시 보내지 않았다.
+  - 커밋과 push 때 훅의 출력. 기록해 두지 않았다.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 서비스가 던진 예외는 컨트롤러를 지나 위로 올라간다. 받는 곳이 없으면 실제 서버는 500으로 답한다.
+  - `@RestControllerAdvice`를 붙인 클래스는 모든 컨트롤러에서 올라온 예외를 받는다. `@ExceptionHandler(예외.class)`를 붙인 메서드가 그 종류의 예외를 맡는다.
+  - 한 메서드 안에서 자리가 나뉜다. `@ExceptionHandler`와 매개변수에는 들어오는 예외를, 반환 타입에는 나가는 응답을 적는다.
+  - 서비스는 HTTP를 몰라도 된다. "요청이 없다"는 사실만 예외로 알리고, 그것이 404라는 것은 한 곳이 정한다.
+  - 테스트용 MockMvc는 받는 곳 없는 예외를 500 응답으로 바꾸지 않고 테스트까지 그대로 올려 보낸다. 그래서 고치기 전의 실패가 "기대 404, 실제 500"이 아니라 `ServletException`이었다.
+  - 성공 응답과 오류 응답은 본문의 모양이 다르다. `status`(`DRAFT` 등)는 찾은 요청의 상태이고, `code`는 오류의 종류다. 요청을 찾지 못하면 상태도 없다.
+  - 실제 서버가 쓰는 코드는 `src/main`에, 그것을 확인하는 코드는 `src/test`에 둔다.
+  - 같은 패키지의 클래스는 import하지 않는다. 같은 이름의 다른 클래스를 import하면 그 파일에서는 import한 쪽이 쓰인다.
+- 문제가 있었다면:
+  - `GlobalExceptionHandler`에서 `@ExceptionHandler`에 `ErrorResponse.class`를 적었고, 그러면서 스프링의 `org.springframework.web.ErrorResponse`가 import됐다 → 받을 예외를 적는 자리에 돌려줄 응답을 적은 것이고, import 때문에 직접 만든 record가 가려졌다 → 리뷰에서 `RequestNotFoundException.class`로 고치고 import 줄을 지웠다. 틀린 상태로는 실행하지 않았다 → 고친 뒤 17개가 통과했다.
+  - `update_notFound_returns404`의 `code` 기대값을 `DRAFT`로 적었다 → 18 tests completed, 1 failed였고 `AssertionError at ExpenditureRequestControllerTest.java:101`이었다. 앞줄(`status().isNotFound()`)은 통과했으므로 서버는 맞게 답했고 테스트의 기대값이 틀린 것이었다 → `REQUEST_NOT_FOUND`로 고쳤다 → 18개가 통과했다.
+- 알아 둘 것:
+  - 스프링에도 `ErrorResponse`라는 이름의 타입이 있다. 자동 완성에서 `io.github.drugjangsu.sfas.error` 쪽을 고른다.
+  - `GlobalExceptionHandler`의 매개변수 `e`는 일부러 쓰지 않는다. `e.getMessage()`에는 요청 id가 붙어 있다.
+  - `update_notFound_returns404`는 파일에서 생성 테스트와 조회 테스트 사이에 있다. 수정 테스트 쪽으로 옮기는 것은 하지 않았다.
+  - 응답 코드만 보는 테스트였다면 `code`를 `DRAFT`로 적은 실수가 드러나지 않았을 것이다. `code` 확인 줄이 실제로 걸러 냈다.
+- 다음에 할 일: M2-5 구간 ②. `create_amountZero_returns400`에 `code`가 `VALIDATION_FAILED`라는 확인 줄을 먼저 넣고 실행해 실패하는 것을 본다. 그다음 `GlobalExceptionHandler`에 검증 실패를 받는 메서드를 더한다.
