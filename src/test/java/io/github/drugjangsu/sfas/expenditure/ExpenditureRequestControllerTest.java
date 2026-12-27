@@ -279,4 +279,18 @@ public class ExpenditureRequestControllerTest {
         assertThat(requestRepository.findById(saved.getId()).orElseThrow().getTitle())
                 .isEqualTo("노트북 구매");
     }
+
+    @Test
+    void create_amountWithDecimal_returns400() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        // 원 아래 단위가 붙은 금액은 거절해야 한다 (가-7)
+        postAs(actor, """
+            {"title": "노트북 구매", "category": "GOODS", "amount": 1500000.9, "reason": "업무용 노트북 교체"}
+            """)
+                .andExpect(status().isBadRequest());
+
+        assertThat(requestRepository.count()).isEqualTo(0L);
+    }
 }

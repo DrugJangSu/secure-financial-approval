@@ -8,6 +8,9 @@ spring:
   datasource:
     username: ${DB_USER}
     password: ${DB_PASSWORD}
+  jackson:
+    deserialization:
+      accept-float-as-int: false
 
 ---
 spring:
