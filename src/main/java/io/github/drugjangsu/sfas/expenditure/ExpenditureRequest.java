@@ -88,6 +88,20 @@ public class ExpenditureRequest {
         this.status = RequestStatus.CANCELED;
     }
 
+    public void approve() {
+        if (this.status != RequestStatus.SUBMITTED) {
+            throw new InvalidStateTransitionException(this.status, "승인");
+        }
+        this.status = RequestStatus.APPROVED;
+    }
+
+    public void reject() {
+        if (this.status != RequestStatus.SUBMITTED) {
+            throw new InvalidStateTransitionException(this.status, "반려");
+        }
+        this.status = RequestStatus.REJECTED;
+    }
+
     public Long getId() {
         return id;
     }
