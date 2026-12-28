@@ -11,6 +11,10 @@ spring:
   jackson:
     deserialization:
       accept-float-as-int: false
+  mvc:
+    log-resolved-exception: true
+  jpa:
+    open-in-view: false
 
 ---
 spring:
