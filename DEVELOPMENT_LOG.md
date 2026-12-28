@@ -1358,3 +1358,43 @@
   - 지우지 않는 것이 규칙이면 아무 줄도 쓰지 않는 것이 구현이다. 그 규칙은 코드가 아니라 테스트(`isNotNull()`)가 지킨다.
   - 상태만으로는 "쓰다가 버린 건"과 "제출했다가 회수한 건"을 구분할 수 없다. 둘 다 `CANCELED`다. 구분하는 것이 `submittedAt`이다.
 - 다음에 할 일: M3-1 구간 ④. 엔티티에 승인·반려 메서드를 넣고(`SUBMITTED`에서만, T6·T7), 금지 칸을 매개변수 테스트로 확인한다. 첫 동작은 `ExpenditureRequestTest`에 "제출된 요청을 승인하면 `APPROVED`가 된다"는 테스트를 먼저 쓰는 것이다.
+
+## 2026-12-28 · M3-1 구간 ④ 승인·반려 전이, 금지 전이 19칸의 엔티티 테스트
+
+- 한 일:
+  - `ExpenditureRequestTest`에 승인·반려 테스트 둘을 먼저 썼다. `approve_submitted_becomesApproved`(T6)와 `reject_submitted_becomesRejected`(T7)다.
+  - `ExpenditureRequest`에 `approve()`와 `reject()`를 만들었다(`5182c29`). 둘 다 `SUBMITTED`가 아니면 `InvalidStateTransitionException`을 던지고, 상태만 `APPROVED`·`REJECTED`로 바꾼다. 반려 사유는 받지 않는다. 사유와 결재 결정 저장은 M3-3, 누가 승인할 수 있는지는 M5다.
+  - 금지 칸을 매개변수 테스트(`@ParameterizedTest`, `@EnumSource`) 다섯 개로 썼다(`5182c29`). 행위 하나가 테스트 하나이고, `names`가 그 행위가 막혀야 하는 상태의 목록이다. 회차마다 "예외가 난다"와 "상태가 그대로다"를 확인한다.
+  - 원하는 상태의 요청을 만드는 도우미 `requestIn(RequestStatus)`을 테스트 클래스에 두었다. 허용된 전이만 써서 그 상태까지 간다.
+- 확인한 것:
+  - 승인·반려 메서드를 만든 뒤 `ExpenditureRequestTest`가 `BUILD SUCCESSFUL`이었다(16:20).
+  - 첫 매개변수 테스트(수정 금지)를 넣고 `BUILD SUCCESSFUL`이었다(16:22). import 두 줄에 빨간 줄이 없었다. 매개변수 테스트 라이브러리는 의존성을 더하지 않고도 쓸 수 있었다.
+  - 다섯 개를 다 넣고 `BUILD SUCCESSFUL`이었다(16:30). 결과 파일(`build/test-results/test/TEST-...ExpenditureRequestTest.xml`)의 `<testcase` 수가 26이었다. `@Test` 일곱 개와 매개변수 테스트의 회차 19개(수정 4, 제출 4, 취소 3, 승인 4, 반려 4)다.
+  - 결과 파일의 회차 이름이 기대한 목록과 같았다. `DRAFT, APPROVED, REJECTED, CANCELED` 묶음이 둘(승인, 반려), `APPROVED, REJECTED, CANCELED` 묶음이 하나(취소), `SUBMITTED, APPROVED, REJECTED, CANCELED` 묶음이 둘(수정, 제출)이다.
+  - 전이 표 25칸을 모두 엔티티 테스트로 확인했다. 허용 6칸(T2~T7)은 다음 상태를, 금지 19칸은 예외와 상태가 그대로인 것을 확인한다.
+  - 전체 `./gradlew test`가 `BUILD SUCCESSFUL in 4s`였다(17:06).
+  - 커밋 전 `git status`에 수정된 파일 둘만 나왔다. 커밋은 `2 files changed, 127 insertions(+)`, 훅의 `Secret check passed.`가 두 번, push는 `8a2457c..5182c29`였다.
+- 확인하지 않은 것:
+  - HTTP 응답. 제출·취소·승인·반려 API가 없고, 이 예외를 409로 바꾸는 처리도 없다. 필수 시나리오 7번(승인된 요청의 금액 수정 → 409)은 엔티티에서 막히는 것만 보았고 시나리오로는 세지 않는다.
+  - 금지 칸에서 내용(제목, 금액, 사유, 집행 구분)이 그대로인지. 매개변수 테스트는 상태만 본다. 내용은 `SUBMITTED` × 수정 한 칸에서만 제목과 금액을 확인했다.
+  - 거절될 때 `submittedAt`이 그대로인지.
+  - 예외의 문장. 테스트가 없다.
+  - 매개변수 테스트를 일부러 실패시켜 보지 않았다. `names`에 허용되는 상태를 넣었을 때 그 회차가 실패하는 모습은 보지 않았다.
+  - 전체 테스트의 개수. 전체 보고서는 열지 않았다. 77개(51 + 26)일 것으로 예상한다.
+  - 누가 할 수 있는가. 아무나 남의 요청을 제출·취소·승인·반려할 수 있다(M5).
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 매개변수 테스트는 다른 부분만 빈자리(매개변수)로 남긴 테스트 하나를, 값 목록의 값마다 한 번씩 돌린다. 테스트 메서드는 JUnit이 대신 부르므로, 빈자리에 넣을 값을 애너테이션으로 알려 준다.
+  - `(RequestStatus status)`는 값을 받을 자리를 선언하는 것이다. 타입과 이름이고, 값은 부를 때 들어온다. class 타입이어도 같다.
+  - `@EnumSource`의 `value`는 어느 enum인지, `names`는 그중 어느 값을 넣을지다. `names`는 "넣어라"는 목록이고, "막힌다"는 내용은 본문의 `assertThatThrownBy`에 있다.
+  - enum은 값이 정해진 개수뿐이라 이름으로 지목할 수 있다. class는 `new`로 얼마든지 만들 수 있어 그렇게 할 수 없다.
+  - `names`가 테스트마다 다른 것은 행위마다 막히는 상태가 다르기 때문이다. 상태 다섯에서 그 행위가 허용되는 상태를 빼면 `names`다.
+  - `names`의 이름은 글자라서 틀려도 빨간 줄이 생기지 않는다. 없는 이름은 실행해야 드러나고, 빠뜨린 이름은 실행해도 드러나지 않는다. 그래서 돈 횟수를 결과 파일에서 세었다.
+  - 따옴표 한 쌍이 이름 하나다. `"DRAFT", "APPROVED"`는 둘이고 `"DRAFT_APPROVED"`는 없는 이름 하나다.
+- 문제가 있었다면:
+  - `names`에 상태를 하나씩만 적거나(`"SUBMITTED"`, `"CANCELED"`) 두 이름을 하나로 붙여 적었다(`"DRAFT_APPROVED"`) → 안내의 힌트가 값을 그대로 적지 않고 "DRAFT로 시작"이라고만 했다 → 전이 표의 열에서 ❌ 칸을 그대로 옮겨 적었다 → 결과 파일의 `<testcase` 수가 26이고 회차 이름이 기대한 목록과 같은 것을 보았다.
+- 알아 둘 것:
+  - 다섯 메서드의 검사가 같은 모양으로 다섯 번 있다. 하나로 모을지는 정하지 않았다(선택적 리팩터링).
+  - `ExpenditureRequestTest`의 `@Test` 일곱 개는 준비 세 줄을 각자 쓰고 있다. `requestIn`으로 바꿀 수 있다(선택적 리팩터링).
+  - `SUBMITTED` × 수정은 `@Test`와 매개변수 테스트 양쪽에서 확인한다. `@Test` 쪽은 제목과 금액까지 본다.
+- 다음에 할 일: M3-2(제출·취소 API). 첫 동작은 `ExpenditureRequestControllerTest`에 "`POST /api/requests/{id}/submit`을 보내면 200이고 상태가 `SUBMITTED`다"는 테스트를 먼저 쓰는 것이다. 이어서 금지 전이의 409(`code`는 `INVALID_STATE_TRANSITION` 제안, `GlobalExceptionHandler`에 메서드 하나)를 넣는다.
