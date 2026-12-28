@@ -1206,3 +1206,65 @@
   - 주소의 글자 id는 본문 문제가 아니지만 `code`는 `MALFORMED_REQUEST`를 같이 쓴다. `message`만 다르다.
   - 테스트 파일에 빈 줄이 겹친 곳이 있고 import 구역의 빈 줄 하나가 없어졌다. `GlobalExceptionHandler`도 `package` 아래 빈 줄이 없다. 동작과 무관하고 M2를 마무리할 때 정리한다.
 - 다음에 할 일: M2-5 구간 ④. local 프로필로 서버를 켜고, M2-4 구간 ③의 표(가-1 ~ 가-8f)를 Postman으로 다시 보내 응답 코드와 본문을 그때와 나란히 적는다. 첫 동작은 서버를 켜는 것이다.
+
+## 2026-12-28 · M2-5 구간 ④ 실제 서버로 다시 보기, 처리된 예외의 로그
+- 한 일:
+  - local 프로필로 서버를 켜고(`./gradlew bootRun`), M2-4 구간 ③에서 보낸 잘못된 요청 13건을 Postman으로 같은 순서로 다시 보냈다. 코드는 바꾸지 않았다.
+  - 서버 콘솔의 로그를 건별로 대조했다.
+  - `application.yaml`의 공통 구역에 설정 둘을 넣었다(`72755f0`). `spring.mvc.log-resolved-exception: true`와 `spring.jpa.open-in-view: false`다.
+  - 화면 캡처 셋(가-2, 가-4, 가-7의 고친 뒤)은 저장소 밖(`~/sfas-evidence`)에 두기로 했다.
+- 확인한 것 (모두 Postman에서 직접 본 응답이다. 따로 적지 않으면 헤더는 `X-Actor-Id: 1`):
+
+  | # | 호출 | 12-27 (고치기 전) | 12-28 (고친 뒤) |
+  |---|---|---|---|
+  | 가-1 | `POST /api/requests`, 금액 0 | 400 | 400, `VALIDATION_FAILED` |
+  | 가-2 | `GET /api/requests/999999` | 500 | 404, `REQUEST_NOT_FOUND` |
+  | 가-3 | `PUT /api/requests/999999`, 본문은 정상 | 500 | 404, `REQUEST_NOT_FOUND` |
+  | 가-4 | `GET /api/requests/1`, 헤더 없음 | 500 | 500, `INTERNAL_ERROR` |
+  | 가-5 | `GET /api/requests/1`, `X-Actor-Id: abc` | 500 | 500, `INTERNAL_ERROR` |
+  | 가-6 | `POST /api/requests`, `X-Actor-Id: 999999` | 500, 저장 없음 | 500, `INTERNAL_ERROR`, 저장 없음 |
+  | 가-7 | `POST`, 금액 `1500000.9` | 201, 금액 1500000으로 저장 | 400, `MALFORMED_REQUEST`, 저장 없음 |
+  | 가-8a | `POST`, 집행 구분 `"FOO"` | 400 | 400, `MALFORMED_REQUEST` |
+  | 가-8b | `POST`, 금액 `"abc"` | 400 | 400, `MALFORMED_REQUEST` |
+  | 가-8c | `POST`, 금액 `"1500000"` | 201, 금액 1500000 | 201, 금액 1500000, 새 요청의 id는 4 |
+  | 가-8d | `POST`, 끊긴 JSON (`{"title":`) | 400 | 400, `MALFORMED_REQUEST` |
+  | 가-8e | `POST`, 본문 없음 | 400 | 400, `MALFORMED_REQUEST` |
+  | 가-8f | `GET /api/requests/abc` | 400 | 400, `MALFORMED_REQUEST` |
+
+  - 응답 코드가 바뀐 것은 세 건이다. 없는 id 둘(500 → 404)과 소수 금액(201 → 400).
+  - 오류 12건의 본문은 모두 `code`와 `message` 두 칸뿐이다. 12-27에 있던 `timestamp`, `status`, `error`, `path`는 없다.
+  - `message`는 `VALIDATION_FAILED`가 `입력값이 올바르지 않습니다`, `REQUEST_NOT_FOUND`가 `요청을 찾을 수 없습니다`(id 없음), `INTERNAL_ERROR`가 `서버 오류가 발생했습니다`였다. `MALFORMED_REQUEST`는 본문 문제(가-7, 8a, 8b, 8d, 8e)에서 `요청 본문을 읽을 수 없습니다`, 주소 문제(가-8f)에서 `요청 형식이 올바르지 않습니다`였다.
+  - 500 세 건의 응답에 예외의 문장이 나가지 않았다. 서버 콘솔에는 세 건 모두 `ERROR ... GlobalExceptionHandler : 처리하지 못한 예외`와 함께 찍혔고 예외와 난 자리가 서로 달랐다. 가-4는 `IllegalArgumentException: X-Actor-Id 헤더가 없습니다`(`HeaderCurrentActorProvider.java:22`), 가-5는 `NumberFormatException: For input string: "abc"`(`HeaderCurrentActorProvider.java:24`), 가-6은 `IllegalArgumentException: 행위자를 찾을 수 없습니다: 999999`(`ExpenditureRequestService.java:24`)다. 콘솔의 `ERROR` 줄은 셋이었다.
+  - 가-6은 콘솔에 사용자 조회 SQL 하나 뒤에 바로 `ERROR`가 찍혔고 `insert`가 없었다. 13건을 보내는 동안 콘솔의 `insert`는 가-8c의 하나뿐이었다. 가-6과 가-7에서 요청이 저장되지 않았다.
+  - 설정을 넣기 전에는 400과 404 아홉 건이 콘솔에 아무 줄도 남기지 않았다. 가-1에는 줄이 없었고 가-2와 가-3에는 조회 SQL만 있었다. 12-27에는 가-1에 `WARN` 한 줄, 가-2에 `ERROR`가 찍혔었다.
+  - `log-resolved-exception: true`를 넣고 서버를 다시 켠 뒤 가-1을 다시 보내니, 응답은 같은 400 `VALIDATION_FAILED`이고 콘솔에 `WARN ... ExceptionHandlerExceptionResolver : Resolved [org.springframework.web.bind.MethodArgumentNotValidException: ...]` 한 줄이 생겼다. 그 줄에 `on field 'amount': rejected value [0]`과 `1 이상이어야 합니다`가 들어 있었다.
+  - `open-in-view: false`를 넣은 뒤 전체 `./gradlew test`가 BUILD SUCCESSFUL이었다. 서버 시작 로그에서 `spring.jpa.open-in-view is enabled by default` 경고가 사라졌다. `GET /api/requests/1`이 200이었다.
+  - `POST /api/requests/1`이 405이고 `code`가 `METHOD_NOT_ALLOWED`, `message`가 `허용하지 않는 요청 방식입니다`였다. 방식을 바꾸지 않고 보낸 것인데, 405를 실제 서버에서 본 첫 확인이 됐다.
+  - 커밋 전 `git --no-pager diff`에 `application.yaml`의 `+` 네 줄만 나왔다.
+  - M2-4 구간 ④에서 남긴 "서버를 켜고 Postman으로 소수 금액을 다시 보내는 것"이 가-7로 닫혔다. M2-5 구간 ①②③에서 남긴 "실제 서버(Postman)에서의 응답"과 "400·404가 서버 로그에 남는지"도 닫혔다.
+- 확인하지 않은 것:
+  - 커밋과 push 때의 출력(줄 수, 훅의 `Secret check passed.`). 올라간 결과만 보았다.
+  - 전체 테스트의 개수. 보고서를 열지 않았다. 테스트를 더하지 않았으므로 51개일 것으로 예상한다.
+  - 설정을 넣은 뒤 404, 405, 변환 실패, 500이 콘솔에 어떻게 남는지. `WARN ... Resolved` 줄은 검증 실패(가-1) 하나에서만 보았다. 500은 `ERROR`와 `WARN`이 함께 찍혀 두 줄이 될 것으로 예상한다.
+  - 없는 주소(`NOT_FOUND`)를 실제 서버에서. 자동화 테스트로만 확인했다.
+  - 처리 메서드를 더하지 않은 스프링 표준 예외. 본문 없는 요청(가-8e)은 이미 있는 메서드가 받는 것을 보았지만, `Content-Type`이 JSON이 아닌 요청 등은 보내지 않았다.
+  - `log-resolved-exception`과 `open-in-view`의 자동화 테스트. 두 설정을 지워도 테스트는 통과한다.
+  - 화면 캡처 셋을 실제로 저장했는지.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 자동화 테스트(MockMvc)와 실제 서버는 다르게 동작하는 곳이 있으므로, 단계를 닫기 전에 실제 서버로 한 번 본다. 이번에는 13건 모두 테스트와 같았다.
+  - 스프링은 처리 메서드가 받아 응답까지 만든 예외를 기본으로는 로그에 남기지 않는다. `spring.mvc.log-resolved-exception`은 "처리된 예외도 로그에 남겨라"는 스위치다.
+  - 심각도로 나눈다. 보낸 쪽의 잘못(400, 404, 405)은 `WARN`, 서버가 예상하지 못한 예외(500)는 `ERROR`다.
+  - 응답에 담지 않기로 한 정보(어느 칸이 어떤 값으로 어느 규칙에 걸렸는지)는 없어진 것이 아니라 서버 로그에 남는다.
+  - 예외 로그에서 읽을 줄은 정해져 있다. `ERROR`·`WARN` 줄, 바로 아래의 예외 한 줄, 그리고 `at io.github.drugjangsu...`로 시작하는 줄이다. 나머지는 스프링과 톰캣 내부다.
+  - `open-in-view`는 DB와의 연결을 응답을 다 만들 때까지 열어 두는 기능이다. 끄면 서비스의 트랜잭션이 끝날 때 DB 일도 끝난다.
+  - `tee`는 출력을 화면과 파일에 함께 남기고, `grep -n`은 찾은 줄에 번호를 붙인다.
+  - malformed는 "모양이 잘못된"이라는 뜻이다. `MALFORMED_REQUEST`는 서버가 읽을 수 없는 형태로 온 요청이다.
+- 문제가 있었다면:
+  - 예외를 직접 처리하게 된 뒤 400과 404가 서버 로그에서 사라져 있었다 → 스프링은 처리 메서드가 해결한 예외를 기본으로는 로그에 남기지 않는다 → `spring.mvc.log-resolved-exception: true`를 넣었다 → 같은 요청(가-1)에 `WARN` 한 줄이 생긴 것을 콘솔에서 보았다.
+  - 정상 조회를 보내려다 방식을 `POST`로 둔 채 보냈다 → 405가 왔다. 서버는 맞게 답한 것이다 → `GET`으로 바꿔 200을 확인했다.
+- 알아 둘 것:
+  - `log-resolved-exception`으로 남는 `WARN` 줄에는 거절된 값이 그대로 들어간다. 지금은 금액과 제목 같은 값뿐이다. M4에서 비밀번호를 받는 요청이 생기면 그 값이 로그에 찍히는지 확인해야 한다.
+  - 개발 DB의 요청 4번은 가-8c로 만든 가상 데이터다. 1번은 M2-3에서 다른 사람의 이름으로 고쳐 본 흔적이 남아 있다(제목 "다른 사람이 고친 제목").
+  - 임시 헤더의 문제 셋은 Q-B에서 정한 대로 500이다. M4에서 임시 헤더가 없어지면 가-4와 가-5는 생길 수 없는 경우가 된다.
+- 다음에 할 일: M2를 완료로 정할지 결정한다. 완료로 정하면 PLAN.md의 "현재 위치"와 "계획과 달라진 것", README의 현재 상태를 M2 기준으로 고친다. 그다음은 M3-1(전이 규칙을 엔티티에)이고, 시작 전에 프로젝트 문서 `preview-m2-5-m3.md`의 B9(Q-E ~ Q-I)를 읽는다.
