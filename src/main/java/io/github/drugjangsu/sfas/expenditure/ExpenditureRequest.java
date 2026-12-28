@@ -81,6 +81,13 @@ public class ExpenditureRequest {
         this.submittedAt = LocalDateTime.now();
     }
 
+    public void cancel() {
+        if (this.status != RequestStatus.DRAFT && this.status != RequestStatus.SUBMITTED) {
+            throw new InvalidStateTransitionException(this.status, "취소");
+        }
+        this.status = RequestStatus.CANCELED;
+    }
+
     public Long getId() {
         return id;
     }

@@ -58,4 +58,35 @@ class ExpenditureRequestTest {
         assertThat(request.getAmount()).isEqualTo(1_500_000L);
         assertThat(request.getStatus()).isEqualTo(RequestStatus.SUBMITTED);
     }
+
+    @Test
+    void cancel_draft_becomesCanceledAndSubmittedAtStaysEmpty() {
+        // 준비: DRAFT 요청 하나. 제출한 적이 없다
+        User requester = new User("requester1", "not-a-real-hash", "요청자1");
+        ExpenditureRequest request = new ExpenditureRequest(
+                requester, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체");
+
+        // 실행
+        request.cancel();
+
+        // 확인
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.CANCELED);
+        assertThat(request.getSubmittedAt()).isNull();
+    }
+
+    @Test
+    void cancel_submitted_becomesCanceledAndKeepsSubmittedAt() {
+        // 준비: 제출까지 마친 요청
+        User requester = new User("requester1", "not-a-real-hash", "요청자1");
+        ExpenditureRequest request = new ExpenditureRequest(
+                requester, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체");
+        request.submit();
+
+        // 실행
+        request.cancel();
+
+        // 확인
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.CANCELED);
+        assertThat(request.getSubmittedAt()).isNotNull();
+    }
 }
