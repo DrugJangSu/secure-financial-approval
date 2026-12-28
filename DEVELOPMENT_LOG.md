@@ -1333,3 +1333,28 @@
   - `update`와 `submit`의 검사가 같은 모양으로 두 번 있다. 취소·승인·반려까지 넣은 뒤 하나로 모을지 본다(선택적 리팩터링).
   - `ExpenditureRequestTest`의 준비(사용자와 요청을 만드는 세 줄)가 테스트마다 반복된다. 테스트가 더 늘면 도우미 메서드로 뺀다.
 - 다음에 할 일: M3-1 구간 ③. `ExpenditureRequestTest`에 "DRAFT 요청을 취소하면 `CANCELED`가 되고 `submittedAt`은 비어 있다"는 테스트를 먼저 쓰고, 엔티티에 취소 메서드를 만든다. 취소는 `DRAFT`와 `SUBMITTED` 두 상태에서 된다(T4, T5).
+
+## 2026-12-28 · M3-1 구간 ③ 취소 전이
+
+- 한 일:
+  - `ExpenditureRequestTest`에 취소 테스트 둘을 먼저 썼다. `cancel_draft_becomesCanceledAndSubmittedAtStaysEmpty`(T4)와 `cancel_submitted_becomesCanceledAndKeepsSubmittedAt`(T5)다. `cancel()`이 없어 빨간 줄인 상태에서 시작했다.
+  - `ExpenditureRequest`에 `cancel()`을 만들었다(`65ec821`). `DRAFT`도 아니고 `SUBMITTED`도 아니면 `InvalidStateTransitionException`을 던지고, 아니면 상태를 `CANCELED`로 바꾼다. `submittedAt`은 건드리지 않는다.
+- 확인한 것:
+  - `ExpenditureRequestTest`가 `BUILD SUCCESSFUL in 932ms`였다(15:55).
+  - `DRAFT`를 취소하면 상태가 `CANCELED`이고 `submittedAt`이 `null`이다.
+  - 제출한 뒤 취소하면 상태가 `CANCELED`이고 `submittedAt`이 `null`이 아니다. 취소가 제출 시각을 지우지 않는다.
+  - 전체 `./gradlew test`가 `BUILD SUCCESSFUL in 4s`였다(15:55).
+  - 커밋 전 `git status`에 수정된 파일 둘만 나왔다. 커밋은 `2 files changed, 38 insertions(+)`, 훅의 `Secret check passed.`가 두 번, push는 `984c0de..65ec821`이었다.
+  - 전이 표 25칸 중 엔티티 테스트로 확인한 칸은 다섯이다. `DRAFT` × 수정·제출·취소(허용), `SUBMITTED` × 취소(허용), `SUBMITTED` × 수정(금지).
+- 확인하지 않은 것:
+  - `cancel()` 안의 거절. 종결된 요청을 취소하면 막히는지 테스트가 없다. `submit()` 안의 거절도 그대로 테스트가 없다.
+  - 제출한 뒤 취소했을 때 `submittedAt`의 값이 제출 때의 시각과 같은지. `null`이 아닌 것만 보았다.
+  - 취소 테스트를 먼저 실패시켜 보지 않았다. 메서드가 없어 컴파일되지 않는 것만 보았다.
+  - HTTP 응답. 취소 API와 409 처리가 없다.
+  - 전체 테스트의 개수. 보고서를 열지 않았다. 56개일 것으로 예상한다.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 허용되는 상태가 둘이면 "A도 아니고 B도 아니면 거절"로 쓰고 `&&`로 잇는다. `||`로 쓰면 어떤 상태든 둘 중 하나는 아니므로 항상 거절한다.
+  - 지우지 않는 것이 규칙이면 아무 줄도 쓰지 않는 것이 구현이다. 그 규칙은 코드가 아니라 테스트(`isNotNull()`)가 지킨다.
+  - 상태만으로는 "쓰다가 버린 건"과 "제출했다가 회수한 건"을 구분할 수 없다. 둘 다 `CANCELED`다. 구분하는 것이 `submittedAt`이다.
+- 다음에 할 일: M3-1 구간 ④. 엔티티에 승인·반려 메서드를 넣고(`SUBMITTED`에서만, T6·T7), 금지 칸을 매개변수 테스트로 확인한다. 첫 동작은 `ExpenditureRequestTest`에 "제출된 요청을 승인하면 `APPROVED`가 된다"는 테스트를 먼저 쓰는 것이다.
