@@ -64,11 +64,21 @@ public class ExpenditureRequest {
     }
 
     public void update(String title, ExpenditureCategory category, long amount, String reason) {
-        // M3-1에서 "DRAFT가 아니면 수정할 수 없다" 검사를 여기에 넣는다
+        if (this.status != RequestStatus.DRAFT) {
+            throw new InvalidStateTransitionException(this.status, "수정");
+        }
         this.title = title;
         this.category = category;
         this.amount = amount;
         this.reason = reason;
+    }
+
+    public void submit() {
+        if (this.status != RequestStatus.DRAFT) {
+            throw new InvalidStateTransitionException(this.status, "제출");
+        }
+        this.status = RequestStatus.SUBMITTED;
+        this.submittedAt = LocalDateTime.now();
     }
 
     public Long getId() {
