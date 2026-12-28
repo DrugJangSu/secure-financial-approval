@@ -1152,3 +1152,57 @@
   - `create_amountZero_returns400`의 JSON 줄 들여쓰기가 다른 테스트와 다르다. 보내는 내용은 같다.
   - 전부 실패하는 모양은 M2-4 구간 ④에서 설정값에 `;`를 붙였을 때와 같다. 그때는 설정, 이번에는 예외 처리 메서드가 원인이었다.
 - 다음에 할 일: M2-5 구간 ③. 먼저 깨진 JSON(`{"title":`)과 없는 집행 구분(`"FOO"`)을 보내면 400과 `MALFORMED_REQUEST`라는 테스트 두 개를 쓴다. 처음부터 통과할 것으로 예상한다. 그다음 "그 밖의 예외 → 500과 `INTERNAL_ERROR`"로 간다.
+
+## 2026-12-28 · M2-5 구간 ③ 그 밖의 예외는 500, 주소·방식 오류는 제 코드로
+- 한 일:
+  - 변환 단계에서 거절되는 경우 두 가지를 테스트로 더했다(`bb19adf`). `create_brokenJson_returns400`(본문 `{"title":`)과 `create_unknownCategory_returns400`(집행 구분 `"FOO"`)이다. 둘 다 400과 `MALFORMED_REQUEST`를 기대한다.
+  - 같은 커밋에서, 스프링이 기본으로 답하던 두 경우를 테스트로 고정했다. `get_nonNumericId_returns400`(`GET /api/requests/abc`)과 `delete_isNotSupported_returns405`(`DELETE /api/requests/1`)다. 다음에 넣을 "모든 예외를 받는 메서드"가 이 둘을 바꾸는지 보려는 것이었다.
+  - `get_withoutActorHeader_returns500WithoutDetails`를 먼저 쓰고 실패를 본 뒤, `GlobalExceptionHandler`에 `handleUnexpected`를 넣었다. `Exception`을 받아 500과 `INTERNAL_ERROR`, 고정 문구 `서버 오류가 발생했습니다`로 답한다.
+  - 그 결과 깨진 두 테스트를 살리려고 메서드 둘을 더했다. `handleTypeMismatch`(`MethodArgumentTypeMismatchException` → 400, `MALFORMED_REQUEST`, `요청 형식이 올바르지 않습니다`)와 `handleMethodNotSupported`(`HttpRequestMethodNotSupportedException` → 405, `METHOD_NOT_ALLOWED`, `허용하지 않는 요청 방식입니다`)다.
+  - 없는 주소 테스트 `unknownPath_returns404`를 쓰고 실패를 본 뒤 `handleNoResource`(`NoResourceFoundException` → 404, `NOT_FOUND`, `주소를 찾을 수 없습니다`)를 넣었다. 여기까지가 `5006d29`다.
+  - `handleUnexpected`에 `log.error("처리하지 못한 예외", e)`를 넣었다(`fa3ac13`). 로거는 SLF4J의 `Logger`다.
+  - 고치는 방법은 둘을 비교해 골랐다. 고른 것: 예외마다 처리 메서드를 더한다. 고르지 않은 것: 스프링의 `ResponseEntityExceptionHandler`를 상속한다. 이유: 새 개념 없이 지금까지 쓴 모양 그대로이고, 무엇을 어떤 코드로 답하는지 한 파일에 보인다. 빠뜨린 예외는 500과 고정 문구로 나가므로 정보가 새지 않는 쪽으로 틀린다.
+  - `code`가 넷에서 여섯으로 늘었다. `METHOD_NOT_ALLOWED`와 `NOT_FOUND`를 더했다. `NOT_FOUND`는 주소 자체가 없는 경우이고 `REQUEST_NOT_FOUND`는 주소는 맞는데 그 번호의 요청이 없는 경우다.
+- 확인한 것:
+  - 깨진 JSON과 없는 집행 구분이 400이고 `code`가 `MALFORMED_REQUEST`다. 서버 코드를 바꾸지 않고 처음부터 통과했다.
+  - `handleUnexpected`를 넣기 전: 23 tests completed, 1 failed. `get_withoutActorHeader_returns500WithoutDetails`가 `ServletException at ExpenditureRequestControllerTest.java:124`였고 `Caused by: java.lang.IllegalArgumentException`이 찍혔다.
+  - `handleUnexpected`를 넣은 뒤: 23 tests completed, 2 failed. 새 테스트는 통과했고, 직전에 통과하던 `get_nonNumericId_returns400`(110번 줄)과 `delete_isNotSupported_returns405`(118번 줄)가 `AssertionError`로 실패했다.
+  - 처리 메서드 둘을 더한 뒤: BUILD SUCCESSFUL(23개). 두 테스트에 `code` 확인 줄을 넣은 뒤에도 통과했다. 주소의 글자 id는 `MALFORMED_REQUEST`, 삭제 요청은 `METHOD_NOT_ALLOWED`다.
+  - `unknownPath_returns404`를 넣은 직후: 24 tests completed, 1 failed (`AssertionError at ExpenditureRequestControllerTest.java:138`). `handleNoResource`를 넣은 뒤 BUILD SUCCESSFUL(24개). 없는 주소가 404이고 `code`가 `NOT_FOUND`다. 예외가 `NoResourceFoundException`이라는 예상이 이 통과로 확인됐다.
+  - 헤더 없는 요청의 응답이 500, `INTERNAL_ERROR`, `message`가 정확히 `서버 오류가 발생했습니다`다. 예외의 문장(`X-Actor-Id 헤더가 없습니다`)은 응답에 나가지 않는다.
+  - 로그를 넣기 전: `grep -c "헤더가 없습니다"`를 `ExpenditureRequestControllerTest`의 결과 파일(`build/test-results/test/TEST-...xml`)에 돌려 0이었다. 같은 파일에서 `grep -c "INFO"`는 18이었으므로 그 파일에 서버 로그가 들어 있다는 것도 확인했다.
+  - 로그를 넣은 뒤: `grep -c "처리하지 못한 예외"`가 1이었다. 그 줄은 `ERROR ... i.g.d.sfas.error.GlobalExceptionHandler : 처리하지 못한 예외`였고 아래에 `java.lang.IllegalArgumentException: X-Actor-Id 헤더가 없습니다`가 찍혔다.
+  - `5006d29` 전의 전체 `./gradlew test` 보고서가 51 tests, 0 failures였다(전날 45개 + 6개). `ExpenditureRequestControllerTest`는 24개다. `fa3ac13` 전의 전체 실행은 BUILD SUCCESSFUL이었다.
+  - 커밋 셋의 줄 수: `bb19adf` 1 file changed, 47 insertions(+), 1 deletion(-). `5006d29` 2 files changed, 50 insertions(+), 3 deletions(-). `fa3ac13` 1 file changed, 4 insertions(+). 세 번 모두 커밋과 push 때 훅이 `Secret check passed.`를 출력했다.
+  - 업무 규칙 R10(삭제 API가 없다)을 `DELETE /api/requests/1`이 405라는 테스트로 처음 확인했다.
+- 확인하지 않은 것:
+  - 실패했을 때 실제 응답 코드. `handleUnexpected`를 넣은 뒤 두 테스트와 없는 주소 테스트가 500으로 답했을 것으로 보지만, 터미널에는 `AssertionError`와 줄 번호만 찍혔고 보고서의 문장은 읽지 않았다.
+  - 로그가 남는 것을 자동화 테스트로. `grep`으로 눈으로 보았다. `log.error` 줄을 지워도 테스트 24개는 통과한다.
+  - 처리 메서드를 더하지 않은 스프링 표준 예외. 예를 들어 `Content-Type`이 JSON이 아닌 요청, 본문 없는 요청이 어떤 코드로 나가는지 보지 않았다. 지금은 500일 수 있다.
+  - 임시 헤더의 나머지 두 경우(숫자가 아닌 값, 없는 사용자)의 응답. 헤더 없음 하나만 테스트했다.
+  - `message`. 404 둘과 500만 `message`까지 확인하고 나머지는 `code`만 확인한다.
+  - 보낸 쪽의 잘못(400, 404, 405)이 서버 로그에 남는지. 처리 메서드 여섯에는 로그를 넣지 않았다.
+  - 실제 서버(Postman)에서의 응답. 모두 자동화 테스트로만 확인했다.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 예외에는 조상이 있고 모든 예외의 조상이 `Exception`이다. `@ExceptionHandler(Exception.class)`는 어떤 예외든 받는다.
+  - 스프링은 더 구체적인 쪽을 먼저 고른다. 그 예외를 정확히 지목한 메서드가 있으면 `Exception`을 받는 메서드보다 그쪽이 받는다.
+  - 스프링은 예외가 나면 `@RestControllerAdvice`에 먼저 묻고, 받는 메서드가 없을 때만 기본 처리로 넘긴다. 그래서 모든 예외를 받는 메서드를 넣으면 기본 처리가 400·404·405로 답하던 것까지 500으로 바뀐다.
+  - 동작을 바꾸기 전에 지금의 동작을 테스트로 고정해 둔다. 바꾼 뒤 무엇이 깨졌는지 그 테스트가 알려 준다. 고정해 두지 않은 것(없는 주소)은 따로 찔러 보기 전까지 깨진 줄 몰랐다.
+  - 응답과 서버 로그는 읽는 사람이 다르다. 응답에는 고정 문구만, 서버 로그에는 예외 전체를 남긴다. 응답만 막고 로그를 남기지 않으면 500의 원인을 아무도 알 수 없다.
+  - "0건"이라는 결과를 믿으려면 찾는 곳에 내용이 들어 있는지부터 확인한다. `INFO`가 18줄인 것을 보고 나서야 `헤더가 없습니다` 0줄에 의미가 생겼다.
+  - 변환과 검증을 가르는 질문은 "자바 객체가 만들어지기는 했는가"다. `FOO`는 객체를 만드는 도중에 막히고, 금액 0원은 만들어진 뒤 규칙에 걸린다.
+  - 긴 예외 이름은 외우는 것이 아니라 실패 기록에서 보고 옮겨 적는 것이다.
+- 문제가 있었다면:
+  - `handleUnexpected`를 넣자 직전까지 통과하던 테스트 둘이 실패했다(`get_nonNumericId_returns400`, `delete_isNotSupported_returns405`) → `Exception`을 받는 메서드가 생기면서, 스프링 기본 처리가 400과 405로 답하던 예외를 그 메서드가 먼저 받았다 → 두 예외를 정확히 지목하는 처리 메서드를 더했다 → 23개가 통과했고 `code`까지 확인한다.
+  - 같은 원인으로 없는 주소도 404가 아니게 되어 있었다. 고정해 둔 테스트가 없어 드러나지 않았다 → `unknownPath_returns404`를 써서 실패를 확인했다 → `handleNoResource`를 더했다 → 24개가 통과했다.
+  - 500의 원인이 서버 로그에 남지 않았다(`grep` 0줄) → 예전에는 받는 곳이 없어 스프링이 `ERROR`로 찍어 주었는데, 처리 메서드가 받아 응답만 만들고 끝냈다 → `log.error`를 넣었다 → `grep` 1줄, 예외의 종류와 문장이 찍혔다.
+  - 변환 실패 테스트의 빈칸 셋을 채우지 못했다 → 힌트가 값을 직접 말하지 않았다 → 값을 그대로 받아 채웠다. 틀린 상태로는 실행하지 않았다.
+  - 테스트 보고서에서 출력 탭을 찾지 못했다 → 결과 파일을 `grep`으로 보는 방법으로 바꿨다.
+- 알아 둘 것:
+  - `GlobalExceptionHandler`에 처리 메서드가 일곱 개다. 여기에 없는 스프링 표준 예외는 `handleUnexpected`로 가서 500이 된다. 보낸 쪽의 잘못이 서버 오류로 답해질 수 있다는 한계다. 내용은 숨겨진다.
+  - `handleUnexpected`는 클래스의 맨 아래에 둔다. 순서가 동작을 바꾸지는 않지만 "나머지 전부"라는 뜻이 읽힌다.
+  - 로그에는 비밀번호나 세션 값 같은 것을 찍지 않는다. 지금 찍는 것은 예외 하나뿐이다.
+  - 주소의 글자 id는 본문 문제가 아니지만 `code`는 `MALFORMED_REQUEST`를 같이 쓴다. `message`만 다르다.
+  - 테스트 파일에 빈 줄이 겹친 곳이 있고 import 구역의 빈 줄 하나가 없어졌다. `GlobalExceptionHandler`도 `package` 아래 빈 줄이 없다. 동작과 무관하고 M2를 마무리할 때 정리한다.
+- 다음에 할 일: M2-5 구간 ④. local 프로필로 서버를 켜고, M2-4 구간 ③의 표(가-1 ~ 가-8f)를 Postman으로 다시 보내 응답 코드와 본문을 그때와 나란히 적는다. 첫 동작은 서버를 켜는 것이다.
