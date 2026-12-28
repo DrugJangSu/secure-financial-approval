@@ -107,7 +107,8 @@ public class ExpenditureRequestControllerTest {
         // id 자리에 숫자가 아닌 글자 (가-8f)
         mockMvc.perform(get("/api/requests/abc")
                         .header("X-Actor-Id", "1"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }
 
     @Test
@@ -115,7 +116,27 @@ public class ExpenditureRequestControllerTest {
         // 삭제 API는 없다 (R10)
         mockMvc.perform(delete("/api/requests/1")
                         .header("X-Actor-Id", "1"))
-                .andExpect(status().isMethodNotAllowed());
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+    }
+
+    @Test
+    void get_withoutActorHeader_returns500WithoutDetails() throws Exception {
+        // 헤더가 없다 (가-4). 예외의 문장이 응답에 나가면 안 된다
+        mockMvc.perform(get("/api/requests/1"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.message").value("서버 오류가 발생했습니다"));
+    }
+
+
+    @Test
+    void unknownPath_returns404() throws Exception {
+        // 아예 없는 주소
+        mockMvc.perform(get("/api/no-such-path")
+                        .header("X-Actor-Id", "1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 
 
