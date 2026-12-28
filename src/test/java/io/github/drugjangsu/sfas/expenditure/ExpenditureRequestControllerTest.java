@@ -10,11 +10,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -100,6 +100,22 @@ public class ExpenditureRequestControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("REQUEST_NOT_FOUND"))
                 .andExpect(jsonPath("$.message").value("요청을 찾을 수 없습니다"));
+    }
+
+    @Test
+    void get_nonNumericId_returns400() throws Exception {
+        // id 자리에 숫자가 아닌 글자 (가-8f)
+        mockMvc.perform(get("/api/requests/abc")
+                        .header("X-Actor-Id", "1"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void delete_isNotSupported_returns405() throws Exception {
+        // 삭제 API는 없다 (R10)
+        mockMvc.perform(delete("/api/requests/1")
+                        .header("X-Actor-Id", "1"))
+                .andExpect(status().isMethodNotAllowed());
     }
 
 
@@ -322,6 +338,36 @@ public class ExpenditureRequestControllerTest {
         // 원 아래 단위가 붙은 금액은 거절해야 한다 (가-7)
         postAs(actor, """
             {"title": "노트북 구매", "category": "GOODS", "amount": 1500000.9, "reason": "업무용 노트북 교체"}
+            """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+
+        assertThat(requestRepository.count()).isEqualTo(0L);
+    }
+
+    @Test
+    void create_brokenJson_returns400() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        // JSON이 중간에 끊겼다 (가-8d)
+        postAs(actor, """
+            {"title":
+            """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+
+        assertThat(requestRepository.count()).isEqualTo(0L);
+    }
+
+    @Test
+    void create_unknownCategory_returns400() throws Exception {
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+
+        // 집행 구분에 없는 값을 넣었다 (가-8a)
+        postAs(actor, """
+            {"title": "노트북 구매", "category": "FOO", "amount": 1500000, "reason": "업무용 노트북 교체"}
             """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
