@@ -1299,3 +1299,37 @@
 - 문제가 있었다면:
   - 금액 확인 줄에 `"300_000L"`을 따옴표째 적었다 → 숫자(`long`)와 글자를 비교하게 된다 → 따옴표를 지웠다 → 고친 뒤 테스트가 통과했다.
 - 다음에 할 일: M3-1 구간 ②. `ExpenditureRequestTest`에 "DRAFT 요청을 제출하면 `SUBMITTED`가 되고 `submittedAt`이 채워진다"는 테스트를 먼저 쓰고(제출 메서드가 없어 컴파일되지 않는 것이 시작이다), 엔티티에 제출 메서드를 만든다.
+
+## 2026-12-28 · M3-1 구간 ② 제출 전이, DRAFT가 아닌 요청의 수정 거절
+
+- 한 일:
+  - `ExpenditureRequestTest`에 제출 테스트 `submit_draft_becomesSubmittedAndRecordsSubmittedAt`을 먼저 썼다. `submit()`이 없어 빨간 줄(컴파일되지 않음)인 상태에서 시작했다.
+  - `ExpenditureRequest`에 `submit()`을 만들었다(`44b8c6e`). `DRAFT`가 아니면 `InvalidStateTransitionException`을 던지고, `DRAFT`면 상태를 `SUBMITTED`로 바꾸고 `submittedAt`에 지금 시각을 넣는다. 구간 ①에서 만든 예외가 여기서 처음 쓰였다.
+  - 테스트 `update_submitted_throwsAndKeepsContent`를 쓰고, 검사를 넣기 전에 실패하는 것을 먼저 보았다.
+  - `update` 맨 앞의 M2-3 주석을 실제 검사로 바꿨다(`44b8c6e`). `DRAFT`가 아니면 같은 예외를 던진다. 값을 바꾸는 줄보다 위에 있다.
+- 확인한 것:
+  - `submit()`을 만든 뒤 `ExpenditureRequestTest` 2개가 `BUILD SUCCESSFUL in 1s`였다(15:38). 제출 전 `submittedAt`이 `null`, 제출 뒤 상태가 `SUBMITTED`, `submittedAt`이 `null`이 아니다.
+  - 검사를 넣기 전: `3 tests completed, 1 failed`. 실패한 것은 `update_submitted_throwsAndKeepsContent`이고 메시지는 `Expecting code to raise a throwable.`이었다. 제출된 요청이 거절 없이 수정됐다는 뜻이다.
+  - 검사를 넣은 뒤: 같은 테스트 클래스가 `BUILD SUCCESSFUL`이었다(15:42). 제출된 요청의 수정이 `InvalidStateTransitionException`으로 거절되고, 제목("노트북 구매")·금액(1500000)·상태(`SUBMITTED`)가 그대로다. `DRAFT` 수정 테스트도 그대로 통과했다.
+  - 전체 `./gradlew test`가 `BUILD SUCCESSFUL in 4s`였다(15:46).
+  - 커밋 전 `git status`에 수정된 파일 둘만 나왔다. 커밋은 `2 files changed, 47 insertions(+), 1 deletion(-)`, 훅의 `Secret check passed.`가 두 번, push는 `2033180..44b8c6e`였다.
+  - 전이 표 25칸 중 엔티티 테스트로 확인한 칸은 셋이다. `DRAFT` × 수정(허용), `DRAFT` × 제출(허용), `SUBMITTED` × 수정(금지).
+- 확인하지 않은 것:
+  - `submit()` 안의 거절. 이미 제출한 요청을 또 제출하면 막히는지 테스트가 없다.
+  - 종결 상태(`APPROVED`, `REJECTED`, `CANCELED`)에서의 수정. 그 상태를 만들 메서드가 아직 없다. 필수 시나리오 7번(승인된 요청의 금액 수정)은 검증하지 않았다.
+  - HTTP 응답. 이 예외를 409로 바꾸는 처리가 없다. 지금 API로 올라오면 500(`INTERNAL_ERROR`)일 것으로 예상하지만 보내 보지 않았다. 제출 API가 없어 실제 서버에서는 `SUBMITTED` 요청을 만들 수 없다.
+  - `submittedAt`에 들어간 시각의 값. `null`이 아닌 것만 보았다.
+  - 제출된 요청의 수정이 거절될 때 사유와 집행 구분이 그대로인지. 확인 줄이 없다.
+  - 예외의 문장. 테스트가 없다.
+  - 전체 테스트의 개수. 보고서를 열지 않았다. 54개일 것으로 예상한다.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 테스트를 먼저 쓰면 "무엇이 있어야 하고 어떻게 동작해야 하는가"가 먼저 정해진다. 없는 메서드를 부르면 컴파일이 안 되고, 있는데 동작이 다르면 실행에서 실패한다.
+  - 실패하는 것을 먼저 보아야 "검사를 넣어서 통과했다"고 말할 수 있다.
+  - 전이 메서드는 검사가 먼저, 변경이 나중이다. 검사가 위에 있어야 거절할 때 아무것도 바뀌지 않는다.
+  - 예외가 났는지와 함께 값이 그대로인지도 확인한다. 예외는 던졌는데 값은 이미 바꾼 경우를 잡기 위해서다.
+  - `Expecting code to raise a throwable.`은 "예외가 날 줄 알았는데 나지 않았다"는 뜻이다.
+- 알아 둘 것:
+  - `update`와 `submit`의 검사가 같은 모양으로 두 번 있다. 취소·승인·반려까지 넣은 뒤 하나로 모을지 본다(선택적 리팩터링).
+  - `ExpenditureRequestTest`의 준비(사용자와 요청을 만드는 세 줄)가 테스트마다 반복된다. 테스트가 더 늘면 도우미 메서드로 뺀다.
+- 다음에 할 일: M3-1 구간 ③. `ExpenditureRequestTest`에 "DRAFT 요청을 취소하면 `CANCELED`가 되고 `submittedAt`은 비어 있다"는 테스트를 먼저 쓰고, 엔티티에 취소 메서드를 만든다. 취소는 `DRAFT`와 `SUBMITTED` 두 상태에서 된다(T4, T5).
