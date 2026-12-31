@@ -42,4 +42,10 @@ public class ExpenditureRequestController {
         Long actorId = currentActorProvider.currentActorId();
         return requestService.update(actorId, id, body);
     }
+
+    @PostMapping("/{id}/submit")
+    public ExpenditureResponse submit(@PathVariable Long id) {
+        Long actorId = currentActorProvider.currentActorId();
+        return requestService.submit(actorId, id);
+    }
 }

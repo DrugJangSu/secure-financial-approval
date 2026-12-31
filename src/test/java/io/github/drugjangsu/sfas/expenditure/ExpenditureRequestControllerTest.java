@@ -438,4 +438,20 @@ public class ExpenditureRequestControllerTest {
 
         assertThat(requestRepository.count()).isEqualTo(1L);
     }
+
+    @Test
+    void submit_draft_returns200AndSubmitted() throws Exception {
+        // 준비: DRAFT 요청 하나를 DB에 넣는다
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureRequest saved = requestRepository.save(new ExpenditureRequest(
+                actor, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체"));
+
+        // 실행과 확인
+        mockMvc.perform(post("/api/requests/{id}/submit", saved.getId())
+                        .header("X-Actor-Id", actor.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.submittedAt").isNotEmpty());
+    }
 }
