@@ -1398,3 +1398,28 @@
   - `ExpenditureRequestTest`의 `@Test` 일곱 개는 준비 세 줄을 각자 쓰고 있다. `requestIn`으로 바꿀 수 있다(선택적 리팩터링).
   - `SUBMITTED` × 수정은 `@Test`와 매개변수 테스트 양쪽에서 확인한다. `@Test` 쪽은 제목과 금액까지 본다.
 - 다음에 할 일: M3-2(제출·취소 API). 첫 동작은 `ExpenditureRequestControllerTest`에 "`POST /api/requests/{id}/submit`을 보내면 200이고 상태가 `SUBMITTED`다"는 테스트를 먼저 쓰는 것이다. 이어서 금지 전이의 409(`code`는 `INVALID_STATE_TRANSITION` 제안, `GlobalExceptionHandler`에 메서드 하나)를 넣는다.
+
+## 2026-12-31 · M3-2 구간 ① 제출 API
+
+- 한 일:
+  - `ExpenditureRequestControllerTest`에 `submit_draft_returns200AndSubmitted`를 먼저 쓰고, 주소가 없어 실패하는 것을 보았다.
+  - 서비스에 `submit(actorId, requestId)`를 만들었다(`dcba386`). 요청을 찾고(없으면 `RequestNotFoundException`), 엔티티의 `submit()`을 부르고, 저장한 뒤 응답으로 옮긴다. 상태 검사는 서비스에 쓰지 않았다. 엔티티가 한다.
+  - 컨트롤러에 `POST /api/requests/{id}/submit`을 만들었다(`dcba386`). 본문은 받지 않는다.
+- 확인한 것:
+  - 주소를 만들기 전: `Status expected:<200> but was:<404>`. 응답 본문은 `{"code":"NOT_FOUND","message":"주소를 찾을 수 없습니다"}`였다(21:52).
+  - 주소를 만든 뒤: 같은 테스트가 `BUILD SUCCESSFUL in 3s`였다(21:53). 응답이 200이고 `status`가 `SUBMITTED`, `submittedAt`이 비어 있지 않다.
+  - 그 실행의 로그에 `update expenditure_requests set ... status=?, submitted_at=? ...`가 있었다. 만들기 전의 실행에는 없었다.
+  - 전체 `./gradlew test`가 `BUILD SUCCESSFUL in 4s`였다(21:54).
+  - 커밋 전 `git status`에 수정된 파일 셋만 나왔다. 커밋은 `3 files changed, 34 insertions(+)`, 훅의 `Secret check passed.`가 두 번, push는 `c548263..dcba386`이었다.
+- 확인하지 않은 것:
+  - 이미 제출한 요청을 API로 다시 제출하거나 수정할 때의 응답. 409 처리가 아직 없어 500(`INTERNAL_ERROR`)일 것으로 예상한다. 제출 API가 생겼으므로 이제 실제 서버에서도 생길 수 있는 경우다. M3-2 구간 ③에서 409로 바꾼다.
+  - 없는 요청을 제출할 때의 404. 테스트가 없다.
+  - 실제 서버(Postman)에서의 호출.
+  - 전체 테스트의 개수. 보고서를 열지 않았다. 78개일 것으로 예상한다.
+  - 누가 제출할 수 있는가. `actorId`를 받기만 하고 검사하지 않는다. 아무나 남의 요청을 제출할 수 있다(M5).
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 컨트롤러는 주소를 받아 넘기고, 서비스는 "꺼낸다 → 바꾼다 → 넣는다 → 답한다"를 하고, 엔티티는 바꿔도 되는지 판단한다. `submit`이라는 이름의 메서드가 셋이지만 맡은 일이 다르다.
+  - 테스트의 주소는 글자라서 없는 주소를 적어도 빨간 줄이 생기지 않는다. 실행해야 드러난다.
+  - 같은 404라도 `code`로 뜻을 구분한다. `NOT_FOUND`는 주소가 없는 것이고 `REQUEST_NOT_FOUND`는 그 번호의 요청이 없는 것이다.
+- 다음에 할 일: M3-2 구간 ②(취소 API). 첫 동작은 `ExpenditureRequestControllerTest`에 "`POST /api/requests/{id}/cancel`을 보내면 200이고 상태가 `CANCELED`다"는 테스트를 먼저 쓰는 것이다.
