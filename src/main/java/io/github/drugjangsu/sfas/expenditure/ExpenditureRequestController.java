@@ -48,4 +48,10 @@ public class ExpenditureRequestController {
         Long actorId = currentActorProvider.currentActorId();
         return requestService.submit(actorId, id);
     }
+
+    @PostMapping("/{id}/cancel")
+    public ExpenditureResponse cancel(@PathVariable Long id) {
+        Long actorId = currentActorProvider.currentActorId();
+        return requestService.cancel(actorId, id);
+    }
 }
