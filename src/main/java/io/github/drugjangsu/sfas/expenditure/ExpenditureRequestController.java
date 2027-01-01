@@ -31,7 +31,7 @@ public class ExpenditureRequestController {
     }
 
     @GetMapping("/{id}")
-    public ExpenditureResponse get(@PathVariable Long id) {
+    public ExpenditureDetailResponse get(@PathVariable Long id) {
         Long actorId = currentActorProvider.currentActorId();
         return requestService.get(actorId, id);
     }

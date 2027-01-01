@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import io.github.drugjangsu.sfas.approval.ApprovalDecisionRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -20,12 +21,15 @@ public class ExpenditureRequestServiceTest {
     UserRepository userRepository;
 
     @Autowired
+    ApprovalDecisionRepository decisionRepository;
+
+    @Autowired
     TestEntityManager em;
 
     @Test
     void create_savesDraftOwnedByActor() {
         ExpenditureRequestService service =
-                new ExpenditureRequestService(requestRepository, userRepository);
+                new ExpenditureRequestService(requestRepository, userRepository, decisionRepository);
         User actor = userRepository.save(
                 new User("requester1", "not-a-real-hash", "요청자1"));
         ExpenditureCreateRequest body = new ExpenditureCreateRequest(
@@ -47,7 +51,7 @@ public class ExpenditureRequestServiceTest {
     @Test
     void create_unknownActor_fails() {
         ExpenditureRequestService service =
-                new ExpenditureRequestService(requestRepository, userRepository);
+                new ExpenditureRequestService(requestRepository, userRepository, decisionRepository);
         ExpenditureCreateRequest body = new ExpenditureCreateRequest(
                 "노트북 구매", ExpenditureCategory.GOODS, 1_500_500L, "업무용 노트북 교체");
 
@@ -59,13 +63,13 @@ public class ExpenditureRequestServiceTest {
     @Test
     void get_returnsRequest() {
         ExpenditureRequestService service =
-                new ExpenditureRequestService(requestRepository, userRepository);
+                new ExpenditureRequestService(requestRepository, userRepository, decisionRepository);
         User actor = userRepository.save(
                 new User("requester1", "not-a-real-hash", "요청자1"));
         ExpenditureResponse created = service.create(actor.getId(), new ExpenditureCreateRequest(
                 "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체"));
 
-        ExpenditureResponse found = service.get(actor.getId(), created.id());
+        ExpenditureDetailResponse found = service.get(actor.getId(), created.id());
 
         assertThat(found.id()).isEqualTo(created.id());
         assertThat(found.requesterId()).isEqualTo(actor.getId());
@@ -76,7 +80,7 @@ public class ExpenditureRequestServiceTest {
     @Test
     void get_unknown_fails() {
         ExpenditureRequestService service =
-                new ExpenditureRequestService(requestRepository, userRepository);
+                new ExpenditureRequestService(requestRepository, userRepository, decisionRepository);
 
         assertThatThrownBy(() -> service.get(1L, 999_999L))
                 .isInstanceOf(RequestNotFoundException.class);
@@ -85,7 +89,7 @@ public class ExpenditureRequestServiceTest {
     @Test
     void listMine_returnsOnlyOwnRequestNewestFirst() {
         ExpenditureRequestService service =
-                new ExpenditureRequestService(requestRepository, userRepository);
+                new ExpenditureRequestService(requestRepository, userRepository, decisionRepository);
         User me = userRepository.save(
                 new User("requester1", "not-a-real-hash", "요청자1"));
         User other = userRepository.save(
@@ -109,7 +113,7 @@ public class ExpenditureRequestServiceTest {
     void update_changesContentAndKeepsOwnerAndStatus() {
         // 준비: 요청 하나를 만든다
         ExpenditureRequestService service =
-                new ExpenditureRequestService(requestRepository, userRepository);
+                new ExpenditureRequestService(requestRepository, userRepository, decisionRepository);
         User actor = userRepository.save(
                 new User("requester1", "not-a-real-hash", "요청자1"));
         ExpenditureResponse created = service.create(actor.getId(), new ExpenditureCreateRequest(
@@ -121,7 +125,7 @@ public class ExpenditureRequestServiceTest {
         em.clear();
 
         // 확인: DB에서 다시 읽는다
-        ExpenditureResponse found = service.get(actor.getId(), created.id());
+        ExpenditureDetailResponse found = service.get(actor.getId(), created.id());
 
         // 바뀌어야 하는 것
         assertThat(found.title()).isEqualTo("노트북 수리");
@@ -138,7 +142,7 @@ public class ExpenditureRequestServiceTest {
     void update_unknownId_fails() {
         // 준비: 요청을 만들지 않는다
         ExpenditureRequestService service =
-                new ExpenditureRequestService(requestRepository, userRepository);
+                new ExpenditureRequestService(requestRepository, userRepository, decisionRepository);
 
         // 실행과 확인: 없는 요청 id(999999)를 수정하면 예외가 난다
         assertThatThrownBy(() -> service.update(1L, 999_999L, new ExpenditureUpdateRequest(

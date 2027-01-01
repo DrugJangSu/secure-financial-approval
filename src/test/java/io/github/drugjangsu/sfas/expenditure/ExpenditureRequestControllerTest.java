@@ -155,7 +155,8 @@ public class ExpenditureRequestControllerTest {
                 .andExpect(jsonPath("$.id").value(saved.getId().intValue()))
                 .andExpect(jsonPath("$.requesterId").value(actor.getId().intValue()))
                 .andExpect(jsonPath("$.title").value("노트북 구매"))
-                .andExpect(jsonPath("$.status").value("DRAFT"));
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.decisions").isEmpty());
     }
 
     @Test
@@ -473,7 +474,7 @@ public class ExpenditureRequestControllerTest {
 
     @Test
     void submit_alreadySubmitted_returns409() throws Exception {
-        // 준비: DRAFT 요청 하나를 DB에 넣는다
+        // 준비: 이미 제출한 요청을 DB에 넣는다
         User actor = userRepository.save(
                 new User("requester1", "not-a-real-hash", "요청자1"));
         ExpenditureRequest request = new ExpenditureRequest(
@@ -488,5 +489,4 @@ public class ExpenditureRequestControllerTest {
                 .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"))
                 .andExpect(jsonPath("$.message").value("현재 상태에서는 할 수 없는 작업입니다"));
     }
-
 }

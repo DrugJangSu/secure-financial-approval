@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -147,5 +148,37 @@ class ApprovalControllerTest {
         assertThat(decisions).hasSize(1);
         assertThat(decisions.get(0).getDecision()).isEqualTo(DecisionResult.APPROVED);
         assertThat(decisions.get(0).getComment()).isEqualTo("예산 범위 안이라 승인합니다");
+    }
+
+    @Test
+    void reject_thenGet_showsDecisionToRequester() throws Exception {
+        // 준비: 요청자가 제출까지 마친 요청, 그리고 승인자
+        User requester = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        User approver = userRepository.save(
+                new User("approver1", "not-a-real-hash", "승인자1"));
+        ExpenditureRequest request = new ExpenditureRequest(
+                requester, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체");
+        request.submit();
+        ExpenditureRequest saved = requestRepository.save(request);
+
+        // 준비: 승인자가 사유를 적어 반려한다
+        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId())
+                        .header("X-Actor-Id", approver.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"comment": "견적서가 빠졌습니다"}
+                                """))
+                .andExpect(status().isOk());
+
+        // 실행과 확인: 요청자가 조회하면 누가 어떤 이유로 반려했는지 보인다
+        mockMvc.perform(get("/api/requests/{id}", saved.getId())
+                        .header("X-Actor-Id", requester.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.decisions.length()").value(1))
+                .andExpect(jsonPath("$.decisions[0].decision").value("REJECTED"))
+                .andExpect(jsonPath("$.decisions[0].deciderId").value(approver.getId().intValue()))
+                .andExpect(jsonPath("$.decisions[0].comment").value("견적서가 빠졌습니다"));
     }
 }

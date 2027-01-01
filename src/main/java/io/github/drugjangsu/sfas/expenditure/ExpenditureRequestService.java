@@ -1,6 +1,8 @@
 package io.github.drugjangsu.sfas.expenditure;
 
 import java.util.List;
+import io.github.drugjangsu.sfas.approval.ApprovalDecisionRepository;
+import io.github.drugjangsu.sfas.approval.DecisionResponse;
 import io.github.drugjangsu.sfas.user.User;
 import io.github.drugjangsu.sfas.user.UserRepository;
 import org.springframework.stereotype.Service;
@@ -11,11 +13,14 @@ public class ExpenditureRequestService {
 
     private final ExpenditureRequestRepository requestRepository;
     private final UserRepository userRepository;
+    private final ApprovalDecisionRepository decisionRepository;
 
     public ExpenditureRequestService(ExpenditureRequestRepository requestRepository,
-                                     UserRepository userRepository) {
+                                     UserRepository userRepository,
+                                     ApprovalDecisionRepository decisionRepository) {
         this.requestRepository = requestRepository;
         this.userRepository = userRepository;
+        this.decisionRepository = decisionRepository;
     }
 
     @Transactional
@@ -32,11 +37,19 @@ public class ExpenditureRequestService {
     }
 
     @Transactional(readOnly = true)
-    public ExpenditureResponse get(Long actorId, Long requestId) {
+    public ExpenditureDetailResponse get(Long actorId, Long requestId) {
+        // 꺼낸다: 요청
         ExpenditureRequest request = requestRepository.findById(requestId)
                 .orElseThrow(() -> new RequestNotFoundException(requestId));
 
-        return ExpenditureResponse.from(request);
+        // 꺼낸다: 그 요청의 결재 기록을 답장 양식으로 옮긴다
+        List<DecisionResponse> decisions = decisionRepository.findByRequestIdOrderByIdAsc(requestId)
+                .stream()
+                .map(DecisionResponse::from)
+                .toList();
+
+        // 답한다
+        return ExpenditureDetailResponse.of(request, decisions);
     }
 
     @Transactional(readOnly = true)
