@@ -1423,3 +1423,26 @@
   - 테스트의 주소는 글자라서 없는 주소를 적어도 빨간 줄이 생기지 않는다. 실행해야 드러난다.
   - 같은 404라도 `code`로 뜻을 구분한다. `NOT_FOUND`는 주소가 없는 것이고 `REQUEST_NOT_FOUND`는 그 번호의 요청이 없는 것이다.
 - 다음에 할 일: M3-2 구간 ②(취소 API). 첫 동작은 `ExpenditureRequestControllerTest`에 "`POST /api/requests/{id}/cancel`을 보내면 200이고 상태가 `CANCELED`다"는 테스트를 먼저 쓰는 것이다.
+
+## 2027-01-01 · M3-2 구간 ② 취소 API
+
+- 한 일:
+  - 제출 테스트를 복사해 네 곳(이름, 주소, 기대하는 상태, `submittedAt` 확인)을 바꿔 `cancel_draft_returns200AndCanceled`를 먼저 썼다. 주소가 없어 실패하는 것을 보았다.
+  - 서비스에 `cancel(actorId, requestId)`, 컨트롤러에 `POST /api/requests/{id}/cancel`을 만들었다(`490e7b4`). 둘 다 `submit`을 복사해 만들었다. 서비스에서 다른 것은 메서드 이름과 `request.cancel()` 한 줄이다.
+- 확인한 것:
+  - 주소를 만들기 전: `Status expected:<200> but was:<404>`, 본문의 `code`는 `NOT_FOUND`였다(14:49).
+  - 주소를 만든 뒤: 같은 테스트가 `BUILD SUCCESSFUL in 3s`였다(14:52). `DRAFT` 요청을 취소하면 200이고 `status`가 `CANCELED`, `submittedAt`이 비어 있다.
+  - 전체 `./gradlew test`가 `BUILD SUCCESSFUL in 4s`였다(14:52).
+  - 커밋 전 `git status`에 수정된 파일 셋만 나왔다. 커밋은 `3 files changed, 35 insertions(+)`, 훅의 `Secret check passed.`가 두 번, push는 `8570a2f..490e7b4`였다.
+- 확인하지 않은 것:
+  - 제출한 요청을 API로 취소하는 경우(T5). 엔티티 테스트로만 확인했다.
+  - 금지된 전이의 응답. 409 처리가 아직 없어 500일 것으로 예상한다(구간 ③).
+  - 없는 요청을 취소할 때의 404. 테스트가 없다.
+  - 실제 서버(Postman)에서의 호출.
+  - 전체 테스트의 개수. 보고서를 열지 않았다. 79개일 것으로 예상한다.
+  - 누가 취소할 수 있는가. 아무나 남의 요청을 취소할 수 있다(M5).
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 제출과 취소는 서비스에서 "꺼낸다 → 바꾼다 → 넣는다 → 답한다"가 같고 "바꾼다"만 다르다.
+  - 복사한 코드에서 부르는 메서드 이름을 고치지 않으면 빨간 줄 없이 다른 일을 한다(취소를 불렀는데 제출이 된다). 상태를 확인하는 줄이 그것을 잡는다.
+- 다음에 할 일: M3-2 구간 ③(금지 전이를 409로). 첫 동작은 `ExpenditureRequestControllerTest`에 "이미 제출한 요청을 다시 제출하면 409이고 `code`가 `INVALID_STATE_TRANSITION`이다"는 테스트를 쓰고, 지금 실제로 어떤 응답이 나오는지 보는 것이다.
