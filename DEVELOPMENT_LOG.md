@@ -1589,3 +1589,31 @@
   - 처음부터 통과한 테스트는 코드를 일부러 망가뜨려 실패하는지 보아야 믿을 수 있다.
   - 상태 검사는 값을 바꾸기 전에 해야 한다.
 - 다음에 할 일: M3-4 구간 ②(수정·제출·취소의 금지 11칸을 매개변수 테스트로). 첫 동작은 `ExpenditureRequestControllerTest`에 원하는 상태의 요청을 DB에 넣는 도우미 메서드를 쓰는 것이다.
+
+## 2027-01-01 · M3-4 구간 ② 수정·제출·취소의 금지 11칸이 409인지 API로 확인
+
+- 한 일:
+  - 전이 표에서 수정·제출·취소가 막혀야 하는 11칸을 매개변수 테스트 세 개로 확인했다(`0d1a0ad`). 기능 코드는 바꾸지 않았다.
+  - 원하는 상태의 요청을 만들어 DB에 넣는 도우미 `savedRequestIn`을 더했다. 허용된 전이만 써서 그 상태까지 간다.
+  - 코드 서식 정리로 같은 파일의 기존 테스트 들여쓰기도 바뀌었다. 공백을 빼고 비교하면 지워진 줄이 없다(`git show -w`).
+- 확인한 것 (모두 `ExpenditureRequestControllerTest`):
+
+  | 테스트 | 막힌 상태 | 확인 |
+  |---|---|---|
+  | `update_notDraft_returns409AndKeepsRequest` | `SUBMITTED`, `APPROVED`, `REJECTED`, `CANCELED` | 409, `INVALID_STATE_TRANSITION`, 금액과 상태가 그대로 |
+  | `submit_notDraft_returns409AndKeepsStatus` | `SUBMITTED`, `APPROVED`, `REJECTED`, `CANCELED` | 409, `INVALID_STATE_TRANSITION`, 상태가 그대로 |
+  | `cancel_closed_returns409AndKeepsStatus` | `APPROVED`, `REJECTED`, `CANCELED` | 409, `INVALID_STATE_TRANSITION`, 상태가 그대로 |
+
+  - 결과 파일에서 회차 11개의 이름이 위 목록과 같은 것을 보았다(19:13).
+  - 취소의 목록에 허용되는 상태인 `SUBMITTED`를 일부러 넣었다. `40 tests completed, 1 failed`였고 실패한 것은 `[1] status = SUBMITTED` 회차 하나, 위치는 409 확인 줄(`ExpenditureRequestControllerTest.java:564`)이었다(19:14). M3-1에서 보지 않았던 매개변수 테스트의 실패를 이번에 보았다.
+  - 목록을 되돌린 뒤 전체 `./gradlew test`가 `BUILD SUCCESSFUL in 4s`였고 결과 파일의 `<testcase` 수가 97이었다(19:15).
+- 확인하지 않은 것:
+  - 승인·반려의 금지 8칸(구간 ③).
+  - DB에 남은 값. 구간 ①과 같이 메모리에 있는 객체의 값을 보았다.
+  - 누가 할 수 있는가(M5). 필수 보안 테스트 시나리오는 0 / 10이다.
+- 배운 것:
+  - `names`는 차례로 거쳐 가는 순서가 아니라 따로따로 돌릴 목록이다. 회차마다 새 요청을 만들고, 한 회차의 결과는 다른 회차에 영향을 주지 않는다.
+  - 테스트의 실패는 "기대와 실제가 다르다"는 뜻이다. 서버가 틀렸을 수도 있고 기대가 틀렸을 수도 있다. 이번에는 기대를 일부러 틀리게 적었고 서버는 옳았다.
+  - 커밋하지 않은 새 코드가 있는 파일에 `git restore`를 쓰면 그 코드까지 사라진다.
+  - 붙여 넣은 코드의 들여쓰기가 밀리면 근처에 문법 오류가 있는지 먼저 본다.
+- 다음에 할 일: M3-4 구간 ③(승인·반려의 금지 8칸). 첫 동작은 `ApprovalControllerTest`에 `savedRequestIn`과 승인의 매개변수 테스트를 쓰는 것이다. 409와 함께 결재 결정이 저장되지 않았는지도 확인한다.
