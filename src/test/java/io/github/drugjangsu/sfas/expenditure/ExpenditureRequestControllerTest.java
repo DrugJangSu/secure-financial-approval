@@ -3,6 +3,8 @@ package io.github.drugjangsu.sfas.expenditure;
 import io.github.drugjangsu.sfas.user.User;
 import io.github.drugjangsu.sfas.user.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -10,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -95,8 +98,8 @@ public class ExpenditureRequestControllerTest {
                         .header("X-Actor-Id", actor.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                            {"title": "노트북 수리", "category": "SERVICE", "amount": 200000, "reason": "업무용 노트북 수리"}
-                            """))
+                                {"title": "노트북 수리", "category": "SERVICE", "amount": 200000, "reason": "업무용 노트북 수리"}
+                                """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("REQUEST_NOT_FOUND"))
                 .andExpect(jsonPath("$.message").value("요청을 찾을 수 없습니다"));
@@ -252,6 +255,7 @@ public class ExpenditureRequestControllerTest {
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.requesterId").value(actor.getId().intValue()));
     }
+
     // 아래 테스트들이 함께 쓰는 도우미: actor의 이름으로 생성 요청을 보낸다
     private ResultActions postAs(User actor, String json) throws Exception {
         return mockMvc.perform(post("/api/requests")
@@ -266,8 +270,8 @@ public class ExpenditureRequestControllerTest {
                 new User("requester1", "not-a-real-hash", "요청자1"));
 
         postAs(actor, """
-        {"title": "노트북 구매", "category": "GOODS", "amount": 0, "reason": "업무용 노트북 교체"}
-        """)
+                {"title": "노트북 구매", "category": "GOODS", "amount": 0, "reason": "업무용 노트북 교체"}
+                """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
@@ -359,8 +363,8 @@ public class ExpenditureRequestControllerTest {
 
         // 원 아래 단위가 붙은 금액은 거절해야 한다 (가-7)
         postAs(actor, """
-            {"title": "노트북 구매", "category": "GOODS", "amount": 1500000.9, "reason": "업무용 노트북 교체"}
-            """)
+                {"title": "노트북 구매", "category": "GOODS", "amount": 1500000.9, "reason": "업무용 노트북 교체"}
+                """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
 
@@ -374,8 +378,8 @@ public class ExpenditureRequestControllerTest {
 
         // JSON이 중간에 끊겼다 (가-8d)
         postAs(actor, """
-            {"title":
-            """)
+                {"title":
+                """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
 
@@ -389,8 +393,8 @@ public class ExpenditureRequestControllerTest {
 
         // 집행 구분에 없는 값을 넣었다 (가-8a)
         postAs(actor, """
-            {"title": "노트북 구매", "category": "FOO", "amount": 1500000, "reason": "업무용 노트북 교체"}
-            """)
+                {"title": "노트북 구매", "category": "FOO", "amount": 1500000, "reason": "업무용 노트북 교체"}
+                """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
 
@@ -403,8 +407,8 @@ public class ExpenditureRequestControllerTest {
                 new User("requester1", "not-a-real-hash", "요청자1"));
 
         postAs(actor, """
-            {"title": "노트북 구매", "category": "GOODS", "amount": -1, "reason": "업무용 노트북 교체"}
-            """)
+                {"title": "노트북 구매", "category": "GOODS", "amount": -1, "reason": "업무용 노트북 교체"}
+                """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
@@ -418,8 +422,8 @@ public class ExpenditureRequestControllerTest {
 
         // 사유 칸이 아예 없다
         postAs(actor, """
-            {"title": "노트북 구매", "category": "GOODS", "amount": 1500000}
-            """)
+                {"title": "노트북 구매", "category": "GOODS", "amount": 1500000}
+                """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
@@ -433,8 +437,8 @@ public class ExpenditureRequestControllerTest {
 
         // 정확히 1원은 받아들인다
         postAs(actor, """
-            {"title": "노트북 구매", "category": "GOODS", "amount": 1, "reason": "업무용 노트북 교체"}
-            """)
+                {"title": "노트북 구매", "category": "GOODS", "amount": 1, "reason": "업무용 노트북 교체"}
+                """)
                 .andExpect(status().isCreated());
 
         assertThat(requestRepository.count()).isEqualTo(1L);
@@ -506,8 +510,8 @@ public class ExpenditureRequestControllerTest {
                         .header("X-Actor-Id", actor.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                            {"title": "노트북 구매", "category": "GOODS", "amount": 9000000, "reason": "업무용 노트북 교체"}
-                            """))
+                                {"title": "노트북 구매", "category": "GOODS", "amount": 9000000, "reason": "업무용 노트북 교체"}
+                                """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
 
@@ -515,4 +519,76 @@ public class ExpenditureRequestControllerTest {
         assertThat(saved.getAmount()).isEqualTo(1_500_000L);
         assertThat(saved.getStatus()).isEqualTo(RequestStatus.APPROVED);
     }
+
+    @ParameterizedTest
+    @EnumSource(value = RequestStatus.class, names = {"SUBMITTED", "APPROVED", "REJECTED", "CANCELED"})
+    void update_notDraft_returns409AndKeepsRequest(RequestStatus status) throws Exception {
+        // 준비: 목록에서 받은 상태의 요청을 DB에 넣는다
+        ExpenditureRequest saved = savedRequestIn(status);
+
+        // 실행과 확인: 수정하려 하면 409다
+        mockMvc.perform(put("/api/requests/{id}", saved.getId())
+                        .header("X-Actor-Id", saved.getRequester().getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "모니터 구매", "category": "GOODS", "amount": 300000, "reason": "모니터 교체"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
+
+        // 확인: 금액과 상태는 그대로다
+        assertThat(saved.getAmount()).isEqualTo(1_500_000L);
+        assertThat(saved.getStatus()).isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = RequestStatus.class, names = {"SUBMITTED", "APPROVED", "REJECTED", "CANCELED"})
+    void submit_notDraft_returns409AndKeepsStatus(RequestStatus status) throws Exception {
+        ExpenditureRequest saved = savedRequestIn(status);
+
+        mockMvc.perform(post("/api/requests/{id}/submit", saved.getId())
+                        .header("X-Actor-Id", saved.getRequester().getId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
+
+        assertThat(saved.getStatus()).isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = RequestStatus.class, names = {"APPROVED", "REJECTED", "CANCELED"})
+    void cancel_closed_returns409AndKeepsStatus(RequestStatus status) throws Exception {
+        ExpenditureRequest saved = savedRequestIn(status);
+
+        mockMvc.perform(post("/api/requests/{id}/cancel", saved.getId())
+                        .header("X-Actor-Id", saved.getRequester().getId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
+
+        assertThat(saved.getStatus()).isEqualTo(status);
+    }
+
+    // 원하는 상태의 요청을 DB에 넣는다. 허용된 전이만 써서 그 상태까지 간다
+    private ExpenditureRequest savedRequestIn(RequestStatus status) {
+        User requester = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureRequest request = new ExpenditureRequest(
+                requester, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체");
+        switch (status) {
+            case DRAFT -> {
+            }
+            case SUBMITTED -> request.submit();
+            case CANCELED -> request.cancel();
+            case APPROVED -> {
+                request.submit();
+                request.approve();
+            }
+            case REJECTED -> {
+                request.submit();
+                request.reject();
+            }
+        }
+        return requestRepository.save(request);
+    }
+
+
 }
