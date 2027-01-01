@@ -3,9 +3,11 @@ package io.github.drugjangsu.sfas.approval;
 import io.github.drugjangsu.sfas.expenditure.ExpenditureCategory;
 import io.github.drugjangsu.sfas.expenditure.ExpenditureRequest;
 import io.github.drugjangsu.sfas.expenditure.ExpenditureRequestRepository;
+import io.github.drugjangsu.sfas.expenditure.RequestStatus;
 import io.github.drugjangsu.sfas.user.User;
 import io.github.drugjangsu.sfas.user.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -59,5 +61,62 @@ class ApprovalControllerTest {
         assertThat(decisions).hasSize(1);
         assertThat(decisions.get(0).getDecider().getId()).isEqualTo(approver.getId());
         assertThat(decisions.get(0).getDecision()).isEqualTo(DecisionResult.APPROVED);
+    }
+
+    @Test
+    void reject_withReason_returns200AndSavesDecision() throws Exception {
+        // 준비: 요청자가 제출까지 마친 요청, 그리고 승인자
+        User requester = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        User approver = userRepository.save(
+                new User("approver1", "not-a-real-hash", "승인자1"));
+        ExpenditureRequest request = new ExpenditureRequest(
+                requester, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체");
+        request.submit();
+        ExpenditureRequest saved = requestRepository.save(request);
+
+        // 실행과 확인: 승인자가 반려하면 상태가 바뀐다
+        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId())
+                        .header("X-Actor-Id", approver.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"comment": "견적서가 빠졌습니다"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+
+        // 확인: 결재 대장에 한 줄이 남았다
+        List<ApprovalDecision> decisions = decisionRepository.findAll();
+        assertThat(decisions).hasSize(1);
+        assertThat(decisions.get(0).getDecider().getId()).isEqualTo(approver.getId());
+        assertThat(decisions.get(0).getDecision()).isEqualTo(DecisionResult.REJECTED);
+        assertThat(decisions.get(0).getComment()).isEqualTo("견적서가 빠졌습니다");
+    }
+
+    @Test
+    void reject_blankReason_returns400AndSavesNothing() throws Exception {
+        // 준비: 요청자가 제출까지 마친 요청, 그리고 승인자
+        User requester = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        User approver = userRepository.save(
+                new User("approver1", "not-a-real-hash", "승인자1"));
+        ExpenditureRequest request = new ExpenditureRequest(
+                requester, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체");
+        request.submit();
+        ExpenditureRequest saved = requestRepository.save(request);
+
+        // 실행과 확인: 사유가 공백뿐이면 거절한다
+        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId())
+                        .header("X-Actor-Id", approver.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"comment": "   "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        // 확인: 결재 대장은 비어 있고, 상태도 그대로다
+        assertThat(decisionRepository.findAll()).isEmpty();
+        assertThat(saved.getStatus()).isEqualTo(RequestStatus.SUBMITTED);
     }
 }
