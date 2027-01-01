@@ -23,9 +23,11 @@ public class ApprovalController {
     }
 
     @PostMapping("/{id}/approve")
-    public ExpenditureResponse approve(@PathVariable Long id) {
+    public ExpenditureResponse approve(@PathVariable Long id,
+                                       @Valid @RequestBody(required = false) ApproveRequest body) {
         Long actorId = currentActorProvider.currentActorId();
-        return approvalService.approve(actorId, id);
+        String comment = (body == null) ? null : body.comment();
+        return approvalService.approve(actorId, id, comment);
     }
 
     @PostMapping("/{id}/reject")

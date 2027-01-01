@@ -25,7 +25,7 @@ public class ApprovalService {
     }
 
     @Transactional
-    public ExpenditureResponse approve(Long actorId, Long requestId) {
+    public ExpenditureResponse approve(Long actorId, Long requestId, String comment) {
         // M5에서 "승인자 역할인가, 본인이 작성한 요청은 아닌가" 검사를 여기에 넣는다
         // 꺼낸다: 결정하는 사람과 요청
         User decider = userRepository.findById(actorId)
@@ -38,7 +38,7 @@ public class ApprovalService {
 
         // 대장에 적는다
         decisionRepository.save(new ApprovalDecision(
-                request, ApprovalStep.APPROVAL, decider, DecisionResult.APPROVED, null));
+                request, ApprovalStep.APPROVAL, decider, DecisionResult.APPROVED, comment));
 
         // 넣는다, 답한다
         requestRepository.saveAndFlush(request);

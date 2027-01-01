@@ -119,4 +119,33 @@ class ApprovalControllerTest {
         assertThat(decisionRepository.findAll()).isEmpty();
         assertThat(saved.getStatus()).isEqualTo(RequestStatus.SUBMITTED);
     }
+
+    @Test
+    void approve_withComment_returns200AndSavesComment() throws Exception {
+        // 준비: 요청자가 제출까지 마친 요청, 그리고 승인자
+        User requester = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        User approver = userRepository.save(
+                new User("approver1", "not-a-real-hash", "승인자1"));
+        ExpenditureRequest request = new ExpenditureRequest(
+                requester, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체");
+        request.submit();
+        ExpenditureRequest saved = requestRepository.save(request);
+
+        // 실행과 확인: 의견을 적어 승인한다
+        mockMvc.perform(post("/api/requests/{id}/approve", saved.getId())
+                        .header("X-Actor-Id", approver.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"comment": "예산 범위 안이라 승인합니다"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        // 확인: 결재 대장에 의견이 남았다
+        List<ApprovalDecision> decisions = decisionRepository.findAll();
+        assertThat(decisions).hasSize(1);
+        assertThat(decisions.get(0).getDecision()).isEqualTo(DecisionResult.APPROVED);
+        assertThat(decisions.get(0).getComment()).isEqualTo("예산 범위 안이라 승인합니다");
+    }
 }
