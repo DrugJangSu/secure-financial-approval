@@ -1542,3 +1542,32 @@
   - 승인 의견을 받도록 고쳤는데도 저장된 의견이 `null`이었다(18:23, 4개 중 1개 실패) → 서비스의 `approve`가 의견을 매개변수로 받기만 하고, 결재 결정을 만들 때는 여전히 `null`을 넣고 있었다. 컴파일 오류가 아니고 응답도 200이라 테스트의 확인 줄에서만 드러났다 → `null`을 `comment`로 바꿨다 → 네 테스트가 모두 통과했다(18:24).
   - 컨트롤러의 `reject`에 `return`이 빠져 빨간 줄이 떴다 → `return`을 넣었다 → 통과했다(17:24).
 - 다음에 할 일: M3-3 구간 ③(단건 조회에 결재 결과 붙이기, Q-H). 첫 동작은 `ExpenditureRequestControllerTest`에 "반려된 요청을 조회하면 결정과 사유가 함께 나온다"는 테스트를 먼저 쓰는 것이다.
+
+## 2027-01-01 · M3-3 구간 ③ 단건 조회에 결재 결과 붙이기
+
+- 한 일:
+  - `GET /api/requests/{id}`의 응답에 결재 결과 목록 `decisions`를 붙였다(`24aca71`). 한 줄에 단계, 결정, 결정한 사람의 id, 의견, 결정 시각이 들어간다.
+  - 단건 조회 전용 응답 `ExpenditureDetailResponse`와 결재 결과의 응답 `DecisionResponse`를 새로 만들었다. 목록과 제출·취소·승인·반려의 응답(`ExpenditureResponse`)은 바꾸지 않았다.
+  - `ApprovalDecisionRepository`에 `findByRequestIdOrderByIdAsc`를 더하고, `ExpenditureRequestService`가 이 저장소를 쓰게 했다. 서비스를 직접 만드는 기존 테스트(`ExpenditureRequestServiceTest`)의 생성 부분 일곱 곳과 타입 두 곳을 맞춰 고쳤다.
+  - `get_returns200AndRequest`에 "결재 전인 요청의 `decisions`는 비어 있다"는 확인 줄을 더했다. `submit_alreadySubmitted_returns409`의 틀린 주석을 고쳤다.
+- 결정과 이유:
+  - 결재 결과를 한 건이 아니라 목록으로 둔다. 결재 전은 빈 목록으로 나타내고, M9에서 검토 단계가 늘어도 응답 모양을 바꾸지 않는다.
+- 확인한 것:
+  - 고치기 전: 반려된 요청을 조회하면 200이고 `status`가 `REJECTED`인데 `decisions` 칸이 없었다. `No value at JSON path "$.decisions.length()"`로 실패했다(18:32).
+  - 고친 뒤: 승인자가 사유를 적어 반려하고 요청자가 조회하면 `decisions`가 1건이고, 결정이 `REJECTED`, 결정한 사람이 승인자, 의견이 적은 사유와 같다(`reject_thenGet_showsDecisionToRequester`).
+  - 전체 `./gradlew test`가 `BUILD SUCCESSFUL in 4s`였고 결과 파일의 `<testcase` 수가 85였다(18:38). 구간 ②에서 보지 못한 전체 결과도 이것으로 확인했다.
+  - 확인 줄과 주석을 고친 뒤 전체를 다시 돌려 `BUILD SUCCESSFUL in 4s`였다(18:40). 커밋 전 `git status`에 수정된 파일 여섯과 새 파일 둘만 나왔다.
+- 확인하지 않은 것:
+  - 승인된 요청을 조회했을 때의 `decisions`. 반려로만 확인했다.
+  - 응답의 단계(`step`)와 결정 시각(`decidedAt`)의 값.
+  - 실제 서버(Postman)에서의 승인, 반려, 조회.
+  - 누가 볼 수 있는가. 아무나 남의 요청과 결재 사유를 조회할 수 있다(M5).
+  - 금지된 승인·반려의 409(M3-4), 승인과 결재 기록의 롤백(M6).
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 저장소의 메서드는 이름만 규칙대로 지으면 스프링이 SQL을 만든다. `findByRequestIdOrderByIdAsc`는 "이 요청 번호의 기록을 id 순서로"다.
+  - 서비스가 쓰는 부품이 늘면 생성자가 바뀌고, 그 서비스를 `new`로 직접 만드는 테스트도 함께 바뀌어야 한다.
+  - 테스트는 서로 독립이다. 다른 테스트 메서드에서 만든 사람과 요청은 쓸 수 없고, 메서드마다 준비를 새로 한다.
+- 알아 둘 것:
+  - `expenditure`와 `approval` 패키지가 이제 서로를 가져다 쓴다. 동작에는 문제가 없다. 더 얽히면 나누는 방법을 생각한다.
+- 다음에 할 일: M3-4(금지된 전이가 모두 409인지 API로 확인). 첫 동작은 "이미 승인된 요청의 금액을 수정하면 409이고 금액이 그대로다"는 테스트를 `ExpenditureRequestControllerTest`에 쓰는 것이다.
