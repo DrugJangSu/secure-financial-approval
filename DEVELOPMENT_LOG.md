@@ -1478,3 +1478,29 @@
 - 알아 둘 것:
   - `submit_alreadySubmitted_returns409`의 첫 주석이 "DRAFT 요청"으로 되어 있다. 이미 제출한 요청이 맞다. 다음에 이 파일을 고칠 때 바꾼다.
 - 다음에 할 일: M3-3(승인·반려 API와 결재 결정 저장). 시작 전에 Q-F(승인에도 의견을 받을지), Q-G(반려 사유의 길이), Q-H(단건 조회에 결재 결과를 언제 붙일지)를 정한다.
+
+## 2027-01-01 · M3-3 구간 ① 승인 API와 결재 결정 저장
+
+- 한 일:
+  - M3-3을 시작하기 전에 셋을 추천안대로 정했다. Q-F: 승인에도 의견을 받되 쓰지 않아도 된다(반려는 사유 필수). Q-G: 의견과 사유는 최대 500자(`comment` 컬럼의 길이). Q-H: 단건 조회에 결재 결과를 붙이는 것은 M3-3의 마지막 구간에서 한다.
+  - `approval` 패키지에 `ApprovalControllerTest`를 새로 만들고 `approve_submitted_returns200AndSavesDecision`을 먼저 썼다.
+  - `ApprovalService.approve(actorId, requestId)`와 `ApprovalController`의 `POST /api/requests/{id}/approve`를 만들었다(`7755e71`). 결정하는 사람과 요청을 찾고, 엔티티의 `approve()`를 부르고, `approval_decisions`에 한 줄을 저장하고, 요청을 저장한다. 메서드 전체가 `@Transactional` 하나 안에 있다. 의견은 아직 받지 않는다(`null`).
+- 확인한 것:
+  - 주소를 만들기 전: `Status expected:<200> but was:<404>`, 본문의 `code`는 `NOT_FOUND`였다(15:07).
+  - 만든 뒤: 같은 테스트가 `BUILD SUCCESSFUL in 3s`였다(15:10). 응답이 200이고 `status`가 `APPROVED`다. 결재 결정이 1건이고, 결정한 사람이 승인자이며, 결정이 `APPROVED`다.
+  - 그 실행의 로그에 `insert into approval_decisions`와 `update expenditure_requests`가 차례로 있었다.
+  - 전체 `./gradlew test`가 `BUILD SUCCESSFUL in 5s`였다(15:43).
+  - 커밋 전 `git status`에 새 파일 셋만 나왔다. 커밋은 `3 files changed, 138 insertions(+)`, 훅의 `Secret check passed.`가 두 번, push는 `95a0af2..7755e71`이었다.
+- 확인하지 않은 것:
+  - 둘 중 하나가 실패하면 함께 되돌아가는지(필수 시나리오 10번). 한 트랜잭션에 넣기만 했고 실패시켜 보지 않았다. M6에서 확인한다.
+  - 제출하지 않은 요청이나 이미 승인된 요청을 승인할 때의 409. M3-4에서 한다.
+  - 없는 요청을 승인할 때의 404, 없는 행위자가 승인할 때의 응답(500 예상).
+  - 결재 결정의 단계(`step`), 대상 요청, 결정 시각. 이 테스트에서는 사람과 결정만 보았다.
+  - 누가 승인할 수 있는가. 테스트의 승인자에게 APPROVER 역할을 주지 않았는데도 승인됐다. 요청자가 자기 요청을 승인하는 것도 막지 않는다(M5).
+  - 동시에 두 번 승인하는 경우(M7).
+  - 전체 테스트의 개수. 이번에는 세지 않았다. 81개일 것으로 예상한다.
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 승인은 두 곳에 적는다. 요청의 상태만 바꾸면 "승인됐다"는 알 수 있어도 "누가 승인했는지"는 알 수 없다.
+  - `@Transactional`은 메서드 안의 DB 작업을 한 묶음으로 만든다. 중간에 실패하면 모두 되돌린다. 차변과 대변이 함께 기록되거나 함께 취소되는 것과 같다.
+- 다음에 할 일: M3-3 구간 ②(반려 API). 첫 동작은 `ApprovalControllerTest`에 "사유를 적어 반려하면 200이고 상태가 `REJECTED`이며 결재 결정에 사유가 남는다"는 테스트를 먼저 쓰는 것이다.
