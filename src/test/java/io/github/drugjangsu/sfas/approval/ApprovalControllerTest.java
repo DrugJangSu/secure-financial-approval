@@ -13,6 +13,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 
@@ -181,4 +183,71 @@ class ApprovalControllerTest {
                 .andExpect(jsonPath("$.decisions[0].deciderId").value(approver.getId().intValue()))
                 .andExpect(jsonPath("$.decisions[0].comment").value("견적서가 빠졌습니다"));
     }
+
+
+    @ParameterizedTest
+    @EnumSource(value = RequestStatus.class, names = {"DRAFT", "APPROVED", "REJECTED", "CANCELED"})
+    void approve_notSubmitted_returns409AndSavesNothing(RequestStatus status) throws Exception {
+        // 준비: 목록에서 받은 상태의 요청, 그리고 승인자
+        ExpenditureRequest saved = savedRequestIn(status);
+        User approver = userRepository.save(
+                new User("approver1", "not-a-real-hash", "승인자1"));
+
+        // 실행과 확인: 승인하려 하면 409다
+        mockMvc.perform(post("/api/requests/{id}/approve", saved.getId())
+                        .header("X-Actor-Id", approver.getId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
+
+        // 확인: 결재 대장은 비어 있고, 상태도 그대로다
+        assertThat(decisionRepository.findAll()).isEmpty();
+        assertThat(saved.getStatus()).isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = RequestStatus.class, names = {"DRAFT", "APPROVED", "REJECTED", "CANCELED"})
+    void reject_notSubmitted_returns409AndSavesNothing(RequestStatus status) throws Exception {
+        // 준비: 목록에서 받은 상태의 요청, 그리고 승인자
+        ExpenditureRequest saved = savedRequestIn(status);
+        User approver = userRepository.save(
+                new User("approver1", "not-a-real-hash", "승인자1"));
+
+        // 실행과 확인: 사유를 적어 반려해도 409다
+        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId())
+                        .header("X-Actor-Id", approver.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"comment": "견적서가 빠졌습니다"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
+
+        // 확인: 결재 대장은 비어 있고, 상태도 그대로다
+        assertThat(decisionRepository.findAll()).isEmpty();
+        assertThat(saved.getStatus()).isEqualTo(status);
+    }
+
+    // 원하는 상태의 요청을 DB에 넣는다. 상태만 바꾸고 결재 대장에는 적지 않는다
+    private ExpenditureRequest savedRequestIn(RequestStatus status) {
+        User requester = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureRequest request = new ExpenditureRequest(
+                requester, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체");
+        switch (status) {
+            case DRAFT -> {
+            }
+            case SUBMITTED -> request.submit();
+            case CANCELED -> request.cancel();
+            case APPROVED -> {
+                request.submit();
+                request.approve();
+            }
+            case REJECTED -> {
+                request.submit();
+                request.reject();
+            }
+        }
+        return requestRepository.save(request);
+    }
+
 }
