@@ -1504,3 +1504,41 @@
   - 승인은 두 곳에 적는다. 요청의 상태만 바꾸면 "승인됐다"는 알 수 있어도 "누가 승인했는지"는 알 수 없다.
   - `@Transactional`은 메서드 안의 DB 작업을 한 묶음으로 만든다. 중간에 실패하면 모두 되돌린다. 차변과 대변이 함께 기록되거나 함께 취소되는 것과 같다.
 - 다음에 할 일: M3-3 구간 ②(반려 API). 첫 동작은 `ApprovalControllerTest`에 "사유를 적어 반려하면 200이고 상태가 `REJECTED`이며 결재 결정에 사유가 남는다"는 테스트를 먼저 쓰는 것이다.
+
+## 2027-01-01 · M3-3 구간 ② 반려 API와 사유 필수, 승인의 선택 의견
+
+- 한 일:
+  - 반려 API `POST /api/requests/{id}/reject`를 만들었다(`771bc37`). 본문의 `comment`를 사유로 받아 `approval_decisions`에 저장한다. 서비스의 `reject`는 `approve`를 복사해 네 곳을 바꿨다.
+  - 반려 사유를 필수로 했다(`771bc37`). `RejectRequest`의 `comment`에 `@NotBlank`와 `@Size(max = 500)`을, 컨트롤러의 본문에 `@Valid`를 붙였다.
+  - 승인할 때도 의견을 받도록 했다(`a098a4a`). `ApproveRequest`의 `comment`에는 `@Size(max = 500)`만 있다. 본문 자체가 없어도 된다(`@RequestBody(required = false)`).
+  - 세 가지 모두 테스트를 먼저 쓰고 실패하는 것을 본 뒤에 고쳤다.
+- 확인한 것 (모두 `ApprovalControllerTest`):
+
+  | 테스트 | 고치기 전 | 고친 뒤 |
+  |---|---|---|
+  | `reject_withReason_returns200AndSavesDecision` | 404 (15:57) | 200, `REJECTED`. 결재 결정 1건에 결정한 사람, `REJECTED`, 사유가 남는다 (17:24) |
+  | `reject_blankReason_returns400AndSavesNothing` | 200, `REJECTED` (17:52) | 400, `VALIDATION_FAILED`. 결재 결정 0건, 상태는 `SUBMITTED` 그대로 (18:14) |
+  | `approve_withComment_returns200AndSavesComment` | 응답은 200인데 저장된 의견이 `null` (18:20) | 200이고 의견이 저장된다 (18:24) |
+
+  - 공백 사유를 막은 뒤의 로그에는 그 테스트의 `insert into approval_decisions`와 `update expenditure_requests`가 없었다. 막기 전에는 둘 다 있었다.
+  - 본문 없이 승인하는 기존 테스트(`approve_submitted_returns200AndSavesDecision`)도 그대로 통과했다. 네 테스트가 `BUILD SUCCESSFUL in 2s`였다(18:24).
+  - 커밋은 `771bc37`(반려, 파일 4개)과 `a098a4a`(승인 의견, 파일 4개)다. GitHub에서 확인했다.
+- 확인하지 않은 것:
+  - 두 커밋 전에 돌린 전체 `./gradlew test`와 `git status`의 출력. 직접 보지 않았다. 구간 ③에서 전체를 다시 돌려 개수까지 센다(84개 예상).
+  - 사유가 500자일 때와 501자일 때. 사유 칸이 아예 없거나(`{}`) 본문이 없는 반려.
+  - 승인 의견이 500자를 넘을 때.
+  - 제출하지 않은 요청이나 종결된 요청을 반려할 때의 409(M3-4).
+  - 상태 변경과 결재 결정이 함께 되돌아가는지(필수 시나리오 10번, M6).
+  - 누가 반려할 수 있는가(M5).
+  - 필수 보안 테스트 시나리오 10개. 하나도 검증하지 않았다.
+- 배운 것:
+  - 값이 들어오는 길이 둘이다. `@PathVariable`은 주소에서, `@RequestBody`는 본문(JSON)에서 꺼낸다.
+  - 입력 규칙은 두 곳이 짝이다. 받는 양식(record)에 규칙을 적고, 컨트롤러의 `@Valid`가 그 규칙을 검사하게 한다. `@Valid`를 빠뜨리면 빨간 줄 없이 규칙이 무시된다.
+  - 컨트롤러에서 거절된 요청은 서비스까지 가지 않으므로 DB를 건드리지 않는다.
+  - 응답이 200이어도 일이 제대로 됐다는 뜻은 아니다. 저장된 값까지 확인해야 조용히 버려진 값이 드러난다.
+  - 메서드가 돌려주기로 한 타입이 있으면 `return`이 있어야 한다.
+  - `조건 ? 맞을 때 값 : 아닐 때 값`은 `if`/`else`를 한 줄로 쓴 것이다.
+- 문제가 있었다면:
+  - 승인 의견을 받도록 고쳤는데도 저장된 의견이 `null`이었다(18:23, 4개 중 1개 실패) → 서비스의 `approve`가 의견을 매개변수로 받기만 하고, 결재 결정을 만들 때는 여전히 `null`을 넣고 있었다. 컴파일 오류가 아니고 응답도 200이라 테스트의 확인 줄에서만 드러났다 → `null`을 `comment`로 바꿨다 → 네 테스트가 모두 통과했다(18:24).
+  - 컨트롤러의 `reject`에 `return`이 빠져 빨간 줄이 떴다 → `return`을 넣었다 → 통과했다(17:24).
+- 다음에 할 일: M3-3 구간 ③(단건 조회에 결재 결과 붙이기, Q-H). 첫 동작은 `ExpenditureRequestControllerTest`에 "반려된 요청을 조회하면 결정과 사유가 함께 나온다"는 테스트를 먼저 쓰는 것이다.
