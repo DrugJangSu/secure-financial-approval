@@ -1,5 +1,6 @@
 package io.github.drugjangsu.sfas.error;
 import io.github.drugjangsu.sfas.expenditure.RequestNotFoundException;
+import io.github.drugjangsu.sfas.expenditure.InvalidStateTransitionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -57,5 +58,11 @@ public class GlobalExceptionHandler {
     public ErrorResponse handleUnexpected(Exception e) {
         log.error("처리하지 못한 예외", e);
         return new ErrorResponse("INTERNAL_ERROR", "서버 오류가 발생했습니다");
+    }
+
+    @ExceptionHandler(InvalidStateTransitionException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handleInvalidStateTransition(InvalidStateTransitionException e) {
+        return new ErrorResponse("INVALID_STATE_TRANSITION", "현재 상태에서는 할 수 없는 작업입니다");
     }
 }

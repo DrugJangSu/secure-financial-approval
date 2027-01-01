@@ -471,4 +471,22 @@ public class ExpenditureRequestControllerTest {
                 .andExpect(jsonPath("$.submittedAt").isEmpty());
     }
 
+    @Test
+    void submit_alreadySubmitted_returns409() throws Exception {
+        // 준비: DRAFT 요청 하나를 DB에 넣는다
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureRequest request = new ExpenditureRequest(
+                actor, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체");
+        request.submit();
+        ExpenditureRequest saved = requestRepository.save(request);
+
+        // 실행과 확인
+        mockMvc.perform(post("/api/requests/{id}/submit", saved.getId())
+                        .header("X-Actor-Id", actor.getId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"))
+                .andExpect(jsonPath("$.message").value("현재 상태에서는 할 수 없는 작업입니다"));
+    }
+
 }
