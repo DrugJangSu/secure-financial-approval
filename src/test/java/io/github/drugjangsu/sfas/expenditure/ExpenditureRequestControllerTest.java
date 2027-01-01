@@ -489,4 +489,30 @@ public class ExpenditureRequestControllerTest {
                 .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"))
                 .andExpect(jsonPath("$.message").value("현재 상태에서는 할 수 없는 작업입니다"));
     }
+
+    @Test
+    void update_approved_returns409AndKeepsAmount() throws Exception {
+        // 준비: 승인까지 끝난 요청을 DB에 넣는다
+        User actor = userRepository.save(
+                new User("requester1", "not-a-real-hash", "요청자1"));
+        ExpenditureRequest request = new ExpenditureRequest(
+                actor, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체");
+        request.submit();
+        request.approve();
+        ExpenditureRequest saved = requestRepository.save(request);
+
+        // 실행과 확인: 금액을 바꾸려 하면 409다
+        mockMvc.perform(put("/api/requests/{id}", saved.getId())
+                        .header("X-Actor-Id", actor.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {"title": "노트북 구매", "category": "GOODS", "amount": 9000000, "reason": "업무용 노트북 교체"}
+                            """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
+
+        // 확인: 금액과 상태는 수정 전 그대로다
+        assertThat(saved.getAmount()).isEqualTo(1_500_000L);
+        assertThat(saved.getStatus()).isEqualTo(RequestStatus.APPROVED);
+    }
 }
