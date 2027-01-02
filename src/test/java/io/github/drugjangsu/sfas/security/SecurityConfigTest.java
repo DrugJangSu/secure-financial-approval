@@ -5,7 +5,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -34,7 +36,7 @@ class SecurityConfigTest {
 
     @Test
     void signupAndLogin_withoutLogin_areNotBlocked() throws Exception {
-        // 문을 지나 창구까지 갔고, 신청서(본문)가 없어서 400이다. 막혔다면 403이다
+        // 문을 지나 창구까지 갔고, 신청서(본문)가 없어서 400이다. 막혔다면 401이다
         mockMvc.perform(post("/api/auth/signup"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(post("/api/auth/login"))
@@ -48,5 +50,15 @@ class SecurityConfigTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(post("/logout"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void protectedApi_withoutLogin_createsNoSession() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/requests/mine"))
+                .andExpect(status().isUnauthorized())
+                .andReturn();
+
+        // 로그인하지 않은 호출에는 보관함을 만들지 않는다
+        assertThat(result.getRequest().getSession(false)).isNull();
     }
 }

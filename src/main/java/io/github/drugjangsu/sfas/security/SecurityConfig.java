@@ -7,6 +7,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 @Configuration
@@ -27,6 +28,8 @@ public class SecurityConfig {
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, e) ->
                                 resolver.resolveException(request, response, null, e)))
+                // 로그인하지 않은 호출에는 세션을 만들지 않는다 (원래 화면으로 돌려보낼 일이 없다)
+                .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 // 기본으로 열리는 /logout을 끈다. 로그아웃은 POST /api/auth/logout만 쓴다
                 .logout(logout -> logout.disable())
                 // CSRF 방어는 M4-5에서 켠다
