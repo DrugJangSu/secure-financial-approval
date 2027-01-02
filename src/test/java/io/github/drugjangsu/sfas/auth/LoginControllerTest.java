@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -56,7 +57,7 @@ class LoginControllerTest {
                 """
                 .replace("USERNAME", username)
                 .replace("YOUR_PASSWORD", password);
-        return mockMvc.perform(post("/api/auth/login")
+        return mockMvc.perform(post("/api/auth/login").with(csrf())
                 .session(session)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));
@@ -144,7 +145,7 @@ class LoginControllerTest {
                 .andExpect(status().isOk());
 
         // 실행과 확인: 로그아웃하면 서버의 보관함이 없어진다
-        mockMvc.perform(post("/api/auth/logout").session(session))
+        mockMvc.perform(post("/api/auth/logout").with(csrf()).session(session))
                 .andExpect(status().isOk());
         assertThat(session.isInvalid()).isTrue();
 
@@ -155,7 +156,7 @@ class LoginControllerTest {
 
     @Test
     void logout_withoutLogin_returns401() throws Exception {
-        mockMvc.perform(post("/api/auth/logout"))
+        mockMvc.perform(post("/api/auth/logout").with(csrf()))
                 .andExpect(status().isUnauthorized());
     }
 }

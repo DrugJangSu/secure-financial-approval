@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -38,7 +39,7 @@ class SignupControllerTest {
     @Test
     void signup_returns201AndSavesPasswordAsHash() throws Exception {
         // 실행과 확인: 가입하면 201이고, 응답에 비밀번호가 없다
-        mockMvc.perform(post("/api/auth/signup")
+        mockMvc.perform(post("/api/auth/signup").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"username": "newuser1", "password": "YOUR_TEST_PASSWORD", "displayName": "새사용자1"}
@@ -58,7 +59,7 @@ class SignupControllerTest {
     @Test
     void signup_ignoresRolesInBody() throws Exception {
         // 실행: 본문에 승인자 역할을 몰래 넣어 가입한다
-        mockMvc.perform(post("/api/auth/signup")
+        mockMvc.perform(post("/api/auth/signup").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"username": "newuser1", "password": "YOUR_TEST_PASSWORD", "displayName": "새사용자1", "roles": ["APPROVER"]}
@@ -78,7 +79,7 @@ class SignupControllerTest {
                 .replace("USERNAME", username)
                 .replace("YOUR_PASSWORD", password)
                 .replace("DISPLAY_NAME", displayName);
-        return mockMvc.perform(post("/api/auth/signup")
+        return mockMvc.perform(post("/api/auth/signup").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));
     }
@@ -100,7 +101,7 @@ class SignupControllerTest {
 
     @Test
     void signup_passwordMissing_returns400() throws Exception {
-        mockMvc.perform(post("/api/auth/signup")
+        mockMvc.perform(post("/api/auth/signup").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"username": "newuser1", "displayName": "새사용자1"}
@@ -158,7 +159,7 @@ class SignupControllerTest {
     @Test
     void signup_brokenJson_doesNotLogPassword(CapturedOutput output) throws Exception {
         // 비밀번호를 따옴표로 감싸지 않아 JSON이 깨진 경우
-        mockMvc.perform(post("/api/auth/signup")
+        mockMvc.perform(post("/api/auth/signup").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"username": "newuser1", "password": YOUR_PW }

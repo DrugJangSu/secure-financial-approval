@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -50,7 +51,7 @@ public class ExpenditureRequestControllerTest {
                 }
                 """;
 
-        mockMvc.perform(post("/api/requests")
+        mockMvc.perform(post("/api/requests").with(csrf())
                         .header("X-Actor-Id", actor.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
@@ -81,7 +82,7 @@ public class ExpenditureRequestControllerTest {
                 }
                 """;
 
-        mockMvc.perform(post("/api/requests")
+        mockMvc.perform(post("/api/requests").with(csrf())
                         .header("X-Actor-Id", actor.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
@@ -96,7 +97,7 @@ public class ExpenditureRequestControllerTest {
         User actor = userRepository.save(
                 new User("requester1", "not-a-real-hash", "요청자1"));
 
-        mockMvc.perform(put("/api/requests/999999")
+        mockMvc.perform(put("/api/requests/999999").with(csrf())
                         .header("X-Actor-Id", actor.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -119,7 +120,7 @@ public class ExpenditureRequestControllerTest {
     @Test
     void delete_isNotSupported_returns405() throws Exception {
         // 삭제 API는 없다 (R10)
-        mockMvc.perform(delete("/api/requests/1")
+        mockMvc.perform(delete("/api/requests/1").with(csrf())
                         .header("X-Actor-Id", "1"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
@@ -216,7 +217,7 @@ public class ExpenditureRequestControllerTest {
                 """;
 
         // 실행과 확인
-        mockMvc.perform(put("/api/requests/{id}", saved.getId())
+        mockMvc.perform(put("/api/requests/{id}", saved.getId()).with(csrf())
                         .header("X-Actor-Id", actor.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
@@ -249,7 +250,7 @@ public class ExpenditureRequestControllerTest {
                 """;
 
         // 실행과 확인: 넣은 값은 무시되고 상태와 작성자는 그대로다
-        mockMvc.perform(put("/api/requests/{id}", saved.getId())
+        mockMvc.perform(put("/api/requests/{id}", saved.getId()).with(csrf())
                         .header("X-Actor-Id", actor.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
@@ -260,7 +261,7 @@ public class ExpenditureRequestControllerTest {
 
     // 아래 테스트들이 함께 쓰는 도우미: actor의 이름으로 생성 요청을 보낸다
     private ResultActions postAs(User actor, String json) throws Exception {
-        return mockMvc.perform(post("/api/requests")
+        return mockMvc.perform(post("/api/requests").with(csrf())
                 .header("X-Actor-Id", actor.getId())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));
@@ -344,7 +345,7 @@ public class ExpenditureRequestControllerTest {
         ExpenditureRequest saved = requestRepository.save(new ExpenditureRequest(
                 actor, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체"));
 
-        mockMvc.perform(put("/api/requests/{id}", saved.getId())
+        mockMvc.perform(put("/api/requests/{id}", saved.getId()).with(csrf())
                         .header("X-Actor-Id", actor.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -455,7 +456,7 @@ public class ExpenditureRequestControllerTest {
                 actor, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체"));
 
         // 실행과 확인
-        mockMvc.perform(post("/api/requests/{id}/submit", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/submit", saved.getId()).with(csrf())
                         .header("X-Actor-Id", actor.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUBMITTED"))
@@ -471,7 +472,7 @@ public class ExpenditureRequestControllerTest {
                 actor, "노트북 구매", ExpenditureCategory.GOODS, 1_500_000L, "업무용 노트북 교체"));
 
         // 실행과 확인
-        mockMvc.perform(post("/api/requests/{id}/cancel", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/cancel", saved.getId()).with(csrf())
                         .header("X-Actor-Id", actor.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELED"))
@@ -489,7 +490,7 @@ public class ExpenditureRequestControllerTest {
         ExpenditureRequest saved = requestRepository.save(request);
 
         // 실행과 확인
-        mockMvc.perform(post("/api/requests/{id}/submit", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/submit", saved.getId()).with(csrf())
                         .header("X-Actor-Id", actor.getId()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"))
@@ -508,7 +509,7 @@ public class ExpenditureRequestControllerTest {
         ExpenditureRequest saved = requestRepository.save(request);
 
         // 실행과 확인: 금액을 바꾸려 하면 409다
-        mockMvc.perform(put("/api/requests/{id}", saved.getId())
+        mockMvc.perform(put("/api/requests/{id}", saved.getId()).with(csrf())
                         .header("X-Actor-Id", actor.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -529,7 +530,7 @@ public class ExpenditureRequestControllerTest {
         ExpenditureRequest saved = savedRequestIn(status);
 
         // 실행과 확인: 수정하려 하면 409다
-        mockMvc.perform(put("/api/requests/{id}", saved.getId())
+        mockMvc.perform(put("/api/requests/{id}", saved.getId()).with(csrf())
                         .header("X-Actor-Id", saved.getRequester().getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -548,7 +549,7 @@ public class ExpenditureRequestControllerTest {
     void submit_notDraft_returns409AndKeepsStatus(RequestStatus status) throws Exception {
         ExpenditureRequest saved = savedRequestIn(status);
 
-        mockMvc.perform(post("/api/requests/{id}/submit", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/submit", saved.getId()).with(csrf())
                         .header("X-Actor-Id", saved.getRequester().getId()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
@@ -561,7 +562,7 @@ public class ExpenditureRequestControllerTest {
     void cancel_closed_returns409AndKeepsStatus(RequestStatus status) throws Exception {
         ExpenditureRequest saved = savedRequestIn(status);
 
-        mockMvc.perform(post("/api/requests/{id}/cancel", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/cancel", saved.getId()).with(csrf())
                         .header("X-Actor-Id", saved.getRequester().getId()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));

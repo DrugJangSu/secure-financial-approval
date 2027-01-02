@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -105,5 +106,12 @@ public class GlobalExceptionHandler {
     // 스프링 예외의 문장에는 입력한 값이 섞일 수 있어 예외의 이름만 쓴다
     private String typeOf(Exception e) {
         return e.getClass().getSimpleName();
+    }
+
+    // 토큰이 없거나 틀린 호출. 경비(SecurityConfig)가 컨트롤러 앞에서 막고 여기로 넘긴다
+    @ExceptionHandler(CsrfException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ErrorResponse handleCsrfRejected(CsrfException e) {
+        return reject("CSRF_TOKEN_INVALID", "CSRF 토큰이 없거나 올바르지 않습니다", typeOf(e));
     }
 }

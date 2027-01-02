@@ -18,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -54,7 +55,7 @@ class ApprovalControllerTest {
         ExpenditureRequest saved = requestRepository.save(request);
 
         // 실행과 확인: 승인자가 승인하면 상태가 바뀐다
-        mockMvc.perform(post("/api/requests/{id}/approve", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/approve", saved.getId()).with(csrf())
                         .header("X-Actor-Id", approver.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
@@ -79,7 +80,7 @@ class ApprovalControllerTest {
         ExpenditureRequest saved = requestRepository.save(request);
 
         // 실행과 확인: 승인자가 반려하면 상태가 바뀐다
-        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId()).with(csrf())
                         .header("X-Actor-Id", approver.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -109,7 +110,7 @@ class ApprovalControllerTest {
         ExpenditureRequest saved = requestRepository.save(request);
 
         // 실행과 확인: 사유가 공백뿐이면 거절한다
-        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId()).with(csrf())
                         .header("X-Actor-Id", approver.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -136,7 +137,7 @@ class ApprovalControllerTest {
         ExpenditureRequest saved = requestRepository.save(request);
 
         // 실행과 확인: 의견을 적어 승인한다
-        mockMvc.perform(post("/api/requests/{id}/approve", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/approve", saved.getId()).with(csrf())
                         .header("X-Actor-Id", approver.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -165,7 +166,7 @@ class ApprovalControllerTest {
         ExpenditureRequest saved = requestRepository.save(request);
 
         // 준비: 승인자가 사유를 적어 반려한다
-        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId()).with(csrf())
                         .header("X-Actor-Id", approver.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -194,7 +195,7 @@ class ApprovalControllerTest {
                 new User("approver1", "not-a-real-hash", "승인자1"));
 
         // 실행과 확인: 승인하려 하면 409다
-        mockMvc.perform(post("/api/requests/{id}/approve", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/approve", saved.getId()).with(csrf())
                         .header("X-Actor-Id", approver.getId()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
@@ -213,7 +214,7 @@ class ApprovalControllerTest {
                 new User("approver1", "not-a-real-hash", "승인자1"));
 
         // 실행과 확인: 사유를 적어 반려해도 409다
-        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId())
+        mockMvc.perform(post("/api/requests/{id}/reject", saved.getId()).with(csrf())
                         .header("X-Actor-Id", approver.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
