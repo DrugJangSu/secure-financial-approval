@@ -34,9 +34,10 @@ class SecurityConfigTest {
 
     @Test
     void signupAndLogin_withoutLogin_areNotBlocked() throws Exception {
-        // 문은 열려 있지만 API가 아직 없어서 404다. M4-2, M4-3에서 바뀐다
+        // 가입: 문을 지나 창구까지 갔고, 신청서(본문)가 없어서 400이다
         mockMvc.perform(post("/api/auth/signup"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isBadRequest());
+        // 로그인: 문은 열려 있지만 API가 아직 없어서 404다. M4-3에서 바뀐다
         mockMvc.perform(post("/api/auth/login"))
                 .andExpect(status().isNotFound());
     }

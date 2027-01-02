@@ -53,6 +53,10 @@ public class User {
         return username;
     }
 
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
     public String getDisplayName() {
         return displayName;
     }
