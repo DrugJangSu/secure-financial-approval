@@ -1,5 +1,6 @@
 package io.github.drugjangsu.sfas.auth;
 
+import com.jayway.jsonpath.JsonPath;
 import io.github.drugjangsu.sfas.user.Role;
 import io.github.drugjangsu.sfas.user.User;
 import io.github.drugjangsu.sfas.user.UserRepository;
@@ -158,5 +159,37 @@ class LoginControllerTest {
     void logout_withoutLogin_returns401() throws Exception {
         mockMvc.perform(post("/api/auth/logout").with(csrf()))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // 도우미: 주어진 세션(번호표)으로 진짜 토큰을 받아 온다
+    private String issueToken(MockHttpSession session) throws Exception {
+        String body = mockMvc.perform(get("/api/auth/csrf").session(session))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.token");
+    }
+
+    @Test
+    void login_success_replacesCsrfToken() throws Exception {
+        // 준비: 로그인하기 전에 받아 둔 토큰
+        MockHttpSession session = new MockHttpSession();
+        String issuedBeforeLogin = issueToken(session);
+
+        login("newuser1", "YOUR_TEST_PASSWORD", session)
+                .andExpect(status().isOk());
+
+        // 확인: 로그인 전의 토큰은 더는 통하지 않는다
+        mockMvc.perform(post("/api/auth/logout")
+                        .session(session)
+                        .header("X-CSRF-TOKEN", issuedBeforeLogin))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"));
+
+        // 확인: 로그인한 뒤 다시 받은 토큰은 통한다
+        String issuedAfterLogin = issueToken(session);
+        mockMvc.perform(post("/api/auth/logout")
+                        .session(session)
+                        .header("X-CSRF-TOKEN", issuedAfterLogin))
+                .andExpect(status().isOk());
     }
 }

@@ -14,6 +14,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -25,6 +27,9 @@ public class LoginService {
     private final UserRepository userRepository;
     // 신분증을 세션에 넣고 꺼내는 보관함
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
+    // 로그인할 때 예전 CSRF 토큰을 버리는 담당자
+    private final CsrfAuthenticationStrategy csrfStrategy =
+            new CsrfAuthenticationStrategy(new HttpSessionCsrfTokenRepository());
 
     public LoginService(AuthenticationManager authenticationManager, UserRepository userRepository) {
         this.authenticationManager = authenticationManager;
@@ -41,7 +46,10 @@ public class LoginService {
             request.changeSessionId();
         }
 
-        // 3. 신분증을 세션에 보관한다. 다음 요청부터 번호표만으로 알아본다
+        // 3. 로그인 전에 받은 CSRF 토큰을 버린다. 새 토큰은 다시 받아 간다
+        csrfStrategy.onAuthentication(authentication, request, response);
+
+        // 4. 신분증을 세션에 보관한다. 다음 요청부터 번호표만으로 알아본다
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
