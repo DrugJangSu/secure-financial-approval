@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,6 +35,12 @@ public class AuthController {
     public UserResponse login(@Valid @RequestBody LoginRequest body,
                               HttpServletRequest request, HttpServletResponse response) {
         return loginService.login(body, request, response);
+    }
+
+    @PostMapping("/logout")
+    public void logout(Authentication authentication,
+                       HttpServletRequest request, HttpServletResponse response) {
+        loginService.logout(authentication, request, response);
     }
 
     @GetMapping("/me")

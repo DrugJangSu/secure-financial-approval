@@ -40,4 +40,13 @@ class SecurityConfigTest {
         mockMvc.perform(post("/api/auth/login"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void defaultLogoutUrl_isBlocked() throws Exception {
+        // 스프링이 기본으로 열어 두는 주소. 명단에 없으니 막혀야 한다
+        mockMvc.perform(get("/logout"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/logout"))
+                .andExpect(status().isUnauthorized());
+    }
 }

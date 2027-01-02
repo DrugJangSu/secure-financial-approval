@@ -135,4 +135,27 @@ class LoginControllerTest {
         mockMvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void logout_afterLogin_sessionNoLongerWorks() throws Exception {
+        // 준비: 로그인한 번호표
+        MockHttpSession session = new MockHttpSession();
+        login("newuser1", "YOUR_TEST_PASSWORD", session)
+                .andExpect(status().isOk());
+
+        // 실행과 확인: 로그아웃하면 서버의 보관함이 없어진다
+        mockMvc.perform(post("/api/auth/logout").session(session))
+                .andExpect(status().isOk());
+        assertThat(session.isInvalid()).isTrue();
+
+        // 확인: 같은 번호표로 다시 부르면 막힌다
+        mockMvc.perform(get("/api/auth/me").session(session))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logout_withoutLogin_returns401() throws Exception {
+        mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isUnauthorized());
+    }
 }

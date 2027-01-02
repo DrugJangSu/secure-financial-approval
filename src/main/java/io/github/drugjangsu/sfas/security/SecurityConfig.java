@@ -27,6 +27,8 @@ public class SecurityConfig {
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, e) ->
                                 resolver.resolveException(request, response, null, e)))
+                // 기본으로 열리는 /logout을 끈다. 로그아웃은 POST /api/auth/logout만 쓴다
+                .logout(logout -> logout.disable())
                 // CSRF 방어는 M4-5에서 켠다
                 .csrf(csrf -> csrf.disable());
         return http.build();

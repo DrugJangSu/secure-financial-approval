@@ -11,6 +11,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.stereotype.Service;
@@ -50,5 +51,13 @@ public class LoginService {
         log.info("로그인 성공: userId={}", loginUser.getId());
         User user = userRepository.findById(loginUser.getId()).orElseThrow();
         return UserResponse.from(user);
+    }
+
+    public void logout(Authentication authentication,
+                       HttpServletRequest request, HttpServletResponse response) {
+        LoginUser loginUser = (LoginUser) authentication.getPrincipal();
+        // 세션을 없앤다. 번호표는 그 즉시 쓸모없어진다
+        new SecurityContextLogoutHandler().logout(request, response, authentication);
+        log.info("로그아웃: userId={}", loginUser.getId());
     }
 }
