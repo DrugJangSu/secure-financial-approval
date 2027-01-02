@@ -1,5 +1,6 @@
 package io.github.drugjangsu.sfas.auth;
 
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,7 +20,9 @@ public class AuthController {
 
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    public UserResponse signup(@RequestBody SignupRequest body) {
-        return authService.signup(body);
+    public UserResponse signup(@Valid @RequestBody SignupRequest body) {
+        {
+            return authService.signup(body);
+        }
     }
 }

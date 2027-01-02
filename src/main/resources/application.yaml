@@ -12,7 +12,8 @@ spring:
     deserialization:
       accept-float-as-int: false
   mvc:
-    log-resolved-exception: true
+    # 거절된 입력값을 그대로 적으므로 끈다. 원인은 GlobalExceptionHandler가 값 없이 남긴다
+    log-resolved-exception: false
   jpa:
     open-in-view: false
 
