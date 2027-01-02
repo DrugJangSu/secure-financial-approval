@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -45,6 +46,13 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     public ErrorResponse handleLoginFailed(BadCredentialsException e) {
         return reject("LOGIN_FAILED", "로그인 ID 또는 비밀번호가 올바르지 않습니다", typeOf(e));
+    }
+
+    // 로그인하지 않은 호출. 경비(SecurityConfig)가 컨트롤러 앞에서 막고 여기로 넘긴다
+    @ExceptionHandler(InsufficientAuthenticationException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public ErrorResponse handleUnauthenticated(InsufficientAuthenticationException e) {
+        return reject("UNAUTHENTICATED", "로그인이 필요합니다", typeOf(e));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -19,17 +19,17 @@ class SecurityConfigTest {
 
     @Test
     void requestApi_withoutLogin_isBlocked() throws Exception {
-        // 임시 헤더가 있어도 로그인하지 않았으면 막힌다. M4-4에서 401로 바꾼다
+        // 임시 헤더가 있어도 로그인하지 않았으면 막힌다
         mockMvc.perform(get("/api/requests/1")
                         .header("X-Actor-Id", "1"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     void unknownPath_withoutLogin_isBlocked() throws Exception {
-        // 명단에 없는 주소는 막힌다 (기본 거부). M4-4에서 401로 바꾼다
+        // 명단에 없는 주소는 막힌다 (기본 거부)
         mockMvc.perform(get("/api/no-such-path"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

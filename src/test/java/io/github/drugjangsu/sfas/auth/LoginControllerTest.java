@@ -132,8 +132,7 @@ class LoginControllerTest {
 
     @Test
     void me_withoutLogin_isBlocked() throws Exception {
-        // M4-4에서 401로 바꾼다
         mockMvc.perform(get("/api/auth/me"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 }
