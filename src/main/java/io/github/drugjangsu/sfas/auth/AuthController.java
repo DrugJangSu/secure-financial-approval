@@ -21,8 +21,6 @@ public class AuthController {
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public UserResponse signup(@Valid @RequestBody SignupRequest body) {
-        {
-            return authService.signup(body);
-        }
+        return authService.signup(body);
     }
 }

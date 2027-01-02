@@ -168,4 +168,16 @@ class SignupControllerTest {
 
         assertThat(output).doesNotContain("YOUR_PW");
     }
+
+    @Test
+    void signup_duplicateUsername_returns409() throws Exception {
+        // 준비: 같은 로그인 ID로 먼저 가입한 사람이 있다
+        signup("newuser1", "YOUR_TEST_PASSWORD", "새사용자1")
+                .andExpect(status().isCreated());
+
+        // 실행과 확인: 같은 ID로 또 가입하면 409다
+        signup("newuser1", "YOUR_TEST_PASSWORD", "다른사람")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_USERNAME"));
+    }
 }

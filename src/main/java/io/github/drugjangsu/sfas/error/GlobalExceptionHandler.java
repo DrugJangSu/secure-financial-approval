@@ -1,5 +1,6 @@
 package io.github.drugjangsu.sfas.error;
 
+import io.github.drugjangsu.sfas.auth.DuplicateUsernameException;
 import io.github.drugjangsu.sfas.expenditure.InvalidStateTransitionException;
 import io.github.drugjangsu.sfas.expenditure.RequestNotFoundException;
 import org.slf4j.Logger;
@@ -30,6 +31,12 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.CONFLICT)
     public ErrorResponse handleInvalidStateTransition(InvalidStateTransitionException e) {
         return reject("INVALID_STATE_TRANSITION", "현재 상태에서는 할 수 없는 작업입니다", e.getMessage());
+    }
+
+    @ExceptionHandler(DuplicateUsernameException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handleDuplicateUsername(DuplicateUsernameException e) {
+        return reject("DUPLICATE_USERNAME", "이미 사용 중인 로그인 ID입니다", e.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
