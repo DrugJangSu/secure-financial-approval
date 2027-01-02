@@ -33,4 +33,10 @@ public class AuthService {
             throw new DuplicateUsernameException();
         }
     }
+
+    @Transactional(readOnly = true)
+    public UserResponse getMe(Long userId) {
+        User user = userRepository.findById(userId).orElseThrow();
+        return UserResponse.from(user);
+    }
 }

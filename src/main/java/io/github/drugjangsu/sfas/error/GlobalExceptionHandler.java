@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -37,6 +38,13 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.CONFLICT)
     public ErrorResponse handleDuplicateUsername(DuplicateUsernameException e) {
         return reject("DUPLICATE_USERNAME", "이미 사용 중인 로그인 ID입니다", e.getMessage());
+    }
+
+    // 없는 ID와 틀린 비밀번호를 구분하지 않는다. 구분하면 어떤 ID가 있는지 새어 나간다
+    @ExceptionHandler(BadCredentialsException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public ErrorResponse handleLoginFailed(BadCredentialsException e) {
+        return reject("LOGIN_FAILED", "로그인 ID 또는 비밀번호가 올바르지 않습니다", typeOf(e));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
